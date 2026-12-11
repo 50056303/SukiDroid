@@ -100,6 +100,8 @@ Options accepted by `ikernel` (via `scripts/boot.sh [options]`, `scripts/run.sh`
 | `--scratch DIR` | Separate directory for this run's shared arena, allowing a guest run beside a booted system on the same root |
 | `--gpu SOCKET`, `--gpu-not PROG`, `--gpu-record FILE` | Hardware rendering ([gpu/README.md](../gpu/README.md)): GPU host socket; programs excluded from GPU; replay device answers from a record with no host |
 | `--refresh HZ` | Panel refresh rate (default `60`): caps Core Animation's display beat and requests that refresh rate from Android |
+| `--panel WxH[@PPI]` | The panel's size in pixels (and pixels an inch) over the root's (`identity.h`): what the framebuffer reports. The app passes the settings' resolution (`DisplaySettings.java`), and the GPU's host draws that size (`--mode`) |
+| `--display-scale N` | The UI scale (1–3) in place of the registry's `display-scale` (device tree `chosen`), MobileGestalt's `main-screen-scale`: points are the panel's pixels divided by it |
 
 ## Panel link & audio link (`tools/panel.py`)
 
