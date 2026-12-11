@@ -57,6 +57,14 @@ emulation and no hypervisor: a small program, `ikernel`, stands in for Apple's X
 - **Install `.ipa` apps.** Share an `.ipa` file to iDroid or open it with *"Install in
   iOS"* to install unencrypted builds onto the Home Screen. (App Store downloads are
   encrypted and will not run.)
+- **Built-in rootful jailbreak (optional).** Settings → **Jailbreak** unpacks
+  [Procursus](https://github.com/ProcursusTeam/Procursus)'s rootful bootstrap into the iOS
+  root (`apt`, `dpkg`, OpenSSH, `sudo`) and installs Sileo or Zebra at the next boot. It can
+  be removed again, leaving the firmware's own files as they were.
+- **Your screen, your look.** Settings → **Display** picks the resolution iOS draws at
+  (native, Android's screen, or a few iPhone sizes), the UI scale and the refresh rate;
+  **Solarium** switches iOS's new UI off for the classic one; **Look** has a pink theme
+  (the default) and the classic dark one for the app's own screens.
 
 ## How it works
 
