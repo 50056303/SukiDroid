@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 
 	"github.com/blacktop/go-plist"
 )
@@ -507,6 +508,11 @@ func pruneLaunchdDocFor(doc map[string]any, watch bool) {
 const installerJobKey = "/System/Library/LaunchDaemons/dev.idroid.installd.plist"
 const dnsJobKey = "/System/Library/LaunchDaemons/dev.idroid.dns.plist"
 const mdnsJobKey = "/System/Library/LaunchDaemons/com.apple.mDNSResponder.plist"
+const jailbreakJobKey = "/System/Library/LaunchDaemons/dev.idroid.jailbreak.plist"
+
+// The jobs a jailbreak's packages install (Procursus's sshd among them): the directory
+// launchd reads on a jailbroken iPhone, and this firmware's does not (ownJobs).
+const libraryDaemons = "Library/LaunchDaemons"
 
 func installerJob() map[string]any {
 	return map[string]any{
@@ -555,13 +561,25 @@ func ensureOwnJobs(root string) error {
 	return nil
 }
 
+// jailbreakJob runs idroid-jbinit (jailbreak.go) once at every boot, as root.
+func jailbreakJob() map[string]any {
+	return map[string]any{
+		"Label":            "dev.idroid.jailbreak",
+		"ProgramArguments": []any{"/bin/sh", "/" + jbinitPath},
+		"UserName":         "root",
+		"RunAtLoad":        true,
+		"ProcessType":      "Background",
+	}
+}
+
 // ownJobs puts iDroid's jobs into a cache's LaunchDaemons: the installer always, the DNS
-// stand-in where its binary is (and mDNSResponder then gives up its service). Says whether
-// anything changed.
+// stand-in where its binary is (and mDNSResponder then gives up its service), and on a
+// jailbroken root the jailbreak's (jailbreakJobs). Says whether anything changed.
 func ownJobs(root string, lds map[string]any) bool {
 	want := installerJob()
 	changed := !reflect.DeepEqual(lds[installerJobKey], want)
 	lds[installerJobKey] = want
+	changed = jailbreakJobs(root, lds) || changed
 	mdns, _ := lds[mdnsJobKey].(map[string]any)
 	services, _ := mdns["MachServices"].(map[string]any)
 	const service = "com.apple.dnssd.service"
@@ -605,4 +623,49 @@ func jobCmd(args []string) error {
 		return err
 	}
 	return ensureOwnJobs(*root)
+}
+
+// jailbreakJobs puts the jailbreak's jobs into a cache's LaunchDaemons on a jailbroken root,
+// and takes them out of another: idroid-jbinit's, and those of /Library/LaunchDaemons (by
+// their paths, as the firmware's are named by theirs). A file there that is no job (no
+// Label) is left out. Says whether anything changed.
+func jailbreakJobs(root string, lds map[string]any) bool {
+	changed := false
+	want := map[string]any{}
+	_, shErr := os.Stat(filepath.Join(root, "bin/sh"))
+	_, initErr := os.Stat(filepath.Join(root, jbinitPath))
+	if jailbroken(root) && shErr == nil && initErr == nil {
+		want[jailbreakJobKey] = jailbreakJob()
+		entries, _ := os.ReadDir(filepath.Join(root, libraryDaemons))
+		for _, e := range entries {
+			if !strings.HasSuffix(e.Name(), ".plist") {
+				continue
+			}
+			raw, err := os.ReadFile(filepath.Join(root, libraryDaemons, e.Name()))
+			if err != nil {
+				continue
+			}
+			var job map[string]any
+			if _, err := plist.Unmarshal(raw, &job); err != nil {
+				continue
+			}
+			if label, _ := job["Label"].(string); label == "" {
+				continue
+			}
+			want["/"+libraryDaemons+"/"+e.Name()] = job
+		}
+	}
+	for key := range lds {
+		if (key == jailbreakJobKey || strings.HasPrefix(key, "/"+libraryDaemons+"/")) && want[key] == nil {
+			delete(lds, key)
+			changed = true
+		}
+	}
+	for key, job := range want {
+		if !reflect.DeepEqual(lds[key], job) {
+			lds[key] = job
+			changed = true
+		}
+	}
+	return changed
 }

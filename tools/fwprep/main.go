@@ -13,6 +13,11 @@
 //	                                                         (data.go; scripts/prepare-data.sh)
 //	fwprep job -root DIR                                      iDroid's own daemons into launchd's
 //	                                                         job cache (launchd.go)
+//	fwprep jailbreak -root DIR -bootstrap FILE.tar.zst       a rootful jailbreak: Procursus's
+//	                 [-password FILE] [-packages "A B"]      bootstrap into the root (jailbreak.go)
+//	fwprep jailbreak -root DIR -remove | -status
+//	fwprep featureflag -root DIR -domain D -feature F        a feature flag of the firmware's
+//	                   [-enabled true|false|default]         (featureflag.go: Solarium)
 //	fwprep ls IMAGE.aea [PATH], extract, decrypt              looking into the images
 //
 // Progress goes to stdout, one line at a time, for the app to show:
@@ -50,6 +55,10 @@ func main() {
 		err = decryptCmd(os.Args[2:])
 	case "job":
 		err = jobCmd(os.Args[2:])
+	case "jailbreak":
+		err = jailbreakCmd(os.Args[2:])
+	case "featureflag":
+		err = featureFlagCmd(os.Args[2:])
 	default:
 		usage()
 	}
@@ -70,6 +79,9 @@ func usage() {
        fwprep registry DEVICETREE OUT.bin
        fwprep registry -root DIR [DEVICETREE]
        fwprep data -root DIR -ikernel PATH [-lockscreen]
-       fwprep job -root DIR`)
+       fwprep job -root DIR
+       fwprep jailbreak -root DIR -bootstrap FILE.tar.zst [-password FILE] [-packages "A B"]
+       fwprep jailbreak -root DIR [-password FILE] [-packages "A B"] | -remove | -status
+       fwprep featureflag -root DIR -domain DOMAIN -feature FEATURE [-enabled true|false|default]`)
 	os.Exit(2)
 }
