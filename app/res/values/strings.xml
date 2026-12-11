@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_name" translatable="false">SukiDroid</string>
     <!-- The panel, while iOS is not on it yet. -->
     <string name="status_first_boot">Starting iOS for the first time</string>
     <string name="status_first_boot_detail">This takes about a minute. Later starts are faster.</string>
@@ -12,8 +13,8 @@
     <string name="back">Back</string>
     <string name="retry">Check again</string>
 
-    <string name="welcome_title">Welcome to iDroid</string>
-    <string name="welcome_body">iDroid runs the system of an iPhone, iOS, inside this app.\n\nBefore the first start the app checks this device, then downloads the iOS firmware from Apple\'s servers (about %1$s) and prepares it. The firmware is Apple\'s software: by downloading it you agree to use it under Apple\'s license.\n\nThis takes a while once. You can leave the app during the download.</string>
+    <string name="welcome_title">Welcome to SukiDroid</string>
+    <string name="welcome_body">SukiDroid runs the system of an iPhone, iOS, inside this app.\n\nBefore the first start the app checks this device, then downloads the iOS firmware from Apple\'s servers (about %1$s) and prepares it. The firmware is Apple\'s software: by downloading it you agree to use it under Apple\'s license.\n\nThis takes a while once. You can leave the app during the download.</string>
     <string name="welcome_start">Start</string>
 
     <string name="device_title">This device</string>
@@ -66,13 +67,13 @@
     <string name="phantom_adb_xiaomi">On Xiaomi, Redmi and POCO phones first turn on <b>USB debugging (Security settings)</b> in Developer options: without it the last command is refused.</string>
     <string name="phantom_adb_note">The app cannot read the limit ADB sets. A device restart may undo it; if iOS stops after a restart, run the commands again.</string>
     <string name="battery_item">Battery optimization</string>
-    <string name="battery_off">Off for iDroid</string>
+    <string name="battery_off">Off for SukiDroid</string>
     <string name="battery_on">On: Android may stop the download or iOS in the background</string>
     <string name="battery_allow">Allow running in the background</string>
-    <string name="vendor_hint">On some phones (Xiaomi, Huawei, OPPO, vivo…) also allow iDroid to auto-start and to run in the background in the system\'s app settings.</string>
+    <string name="vendor_hint">On some phones (Xiaomi, Huawei, OPPO, vivo…) also allow SukiDroid to auto-start and to run in the background in the system\'s app settings.</string>
 
     <string name="firmware_title">iOS firmware</string>
-    <string name="firmware_body">%5$s %1$s (%2$s) for %3$s, from Apple\'s servers: %4$s to download, only the parts iDroid uses.</string>
+    <string name="firmware_body">%5$s %1$s (%2$s) for %3$s, from Apple\'s servers: %4$s to download, only the parts SukiDroid uses.</string>
     <string name="firmware_installed">The firmware is installed.</string>
     <string name="firmware_metered">This is a metered connection (mobile data?). The download is %1$s.</string>
     <string name="firmware_download">Download</string>
@@ -102,7 +103,7 @@
     <string name="firmware_delete">Delete the download</string>
 
     <string name="first_boot_title">The first start</string>
-    <string name="first_boot_body">The first start of iOS builds its app registry and Home Screen. That takes <b>about a minute</b>. Later starts are faster.\n\n• Keep iDroid open and the screen on. Do not swipe it away from the recent apps: that stops iOS.\n• Better plugged in: it works the processor hard.\n• Android\'s back gesture from the left edge is iOS\'s back. The volume keys are the iPhone\'s.</string>
+    <string name="first_boot_body">The first start of iOS builds its app registry and Home Screen. That takes <b>about a minute</b>. Later starts are faster.\n\n• Keep SukiDroid open and the screen on. Do not swipe it away from the recent apps: that stops iOS.\n• Better plugged in: it works the processor hard.\n• Android\'s back gesture from the left edge is iOS\'s back. The volume keys are the iPhone\'s.</string>
     <string name="first_boot_start">Start iOS</string>
     <string name="first_boot_no_firmware">The firmware is not installed yet.</string>
 
@@ -112,12 +113,12 @@
 
     <string name="notification_channel">Firmware download</string>
     <string name="notification_title">Downloading the iOS firmware</string>
-    <!-- Installing an IPA file shared to iDroid or opened with it (InstallActivity, Installer). -->
+    <!-- Installing an IPA file shared to SukiDroid or opened with it (InstallActivity, Installer). -->
     <string name="ipa_target">Install in iOS</string>
     <string name="ipa_not_ipa">Not an IPA file: %1$s</string>
     <string name="ipa_not_zip">%1$s is not an IPA file (not a ZIP archive).</string>
     <string name="ipa_no_payload">%1$s has no app in it (no Payload folder).</string>
-    <string name="ipa_no_ios">Set up iOS in iDroid first.</string>
+    <string name="ipa_no_ios">Set up iOS in SukiDroid first.</string>
     <string name="ipa_no_space">Not enough storage: %1$s needed, %2$s free.</string>
     <string name="ipa_phone_only">Apps are installed on the iPhone: switch to it in Settings first.</string>
     <string name="ipa_read_failed">Could not read %1$s.</string>
@@ -148,21 +149,20 @@
     <string name="logs_failed">Could not collect the logs: %1$s</string>
     <string name="settings_about">About</string>
     <string name="settings_licenses">Licenses</string>
-    <string name="about_body">iDroid runs the system of an iPhone, iOS, inside an Android app, directly on this device\'s processor.</string>
-    <string name="about_site">Website</string>
+    <string name="about_body">SukiDroid runs the system of an iPhone, iOS, inside an Android app, directly on this device\'s processor.</string>
+    <string name="about_upstream">Based on iDroid</string>
     <string name="about_source">Source code</string>
     <string name="about_releases">All releases</string>
-    <string name="about_firmware">The iOS firmware is Apple\'s software, downloaded from Apple\'s servers and used under Apple\'s license; iDroid contains none of it. iDroid is not affiliated with Apple or Google.</string>
-    <string name="about_trademark">The name iDroid and its picture are the project\'s: the license of the code grants no rights to them (TRADEMARKS.md in the source).</string>
-    <string name="licenses_body">iDroid is free software: you can pass it on and change it under the GNU General Public License, version 3 or (at your option) any later version. It comes with no warranty.</string>
+    <string name="about_firmware">The iOS firmware is Apple\'s software, downloaded from Apple\'s servers and used under Apple\'s license; SukiDroid contains none of it. SukiDroid is not affiliated with Apple or Google.</string>
+    <string name="about_trademark">SukiDroid is a fork of iDroid. The name iDroid and its picture belong to that project and are not used for this app; the license of the code grants no rights to them (TRADEMARKS.md in the source).</string>
+    <string name="licenses_body">SukiDroid is free software: you can pass it on and change it under the GNU General Public License, version 3 or (at your option) any later version. It comes with no warranty.</string>
     <string name="licenses_gpl">GNU General Public License</string>
     <string name="licenses_notices">Notices of the parts</string>
     <string name="licenses_components">Parts from others</string>
-    <string name="licenses_robot">The Android robot (Google)</string>
     <string name="licenses_missing">This build has no %1$s.</string>
 
     <!-- New versions (UpdateCheck). -->
-    <string name="update_title">iDroid %1$s is available (this is %2$s)</string>
+    <string name="update_title">SukiDroid %1$s is available (this is %2$s)</string>
     <string name="update_no_notes">This release has no notes.</string>
     <string name="update_download">Download</string>
     <string name="update_later">Later</string>
@@ -210,7 +210,7 @@
     <string name="display_now">iOS gets a panel of %1$s and lays out %2$s. The settings hold from iOS\'s next start.</string>
     <string name="display_warning">A resolution other than the firmware\'s is experimental: the Home Screen and some apps may be laid out oddly. If iOS does not start, choose iPhone 14 again.</string>
 
-    <string name="jailbreak_intro">A rootful jailbreak with Procursus\'s bootstrap: apt, dpkg, a shell, OpenSSH and sudo go straight into /, as a rootful jailbreak puts them on an iPhone. iDroid\'s iOS lives in a folder of this app that is writable as it is: no exploit, no remount (mount -o rw /).</string>
+    <string name="jailbreak_intro">A rootful jailbreak with Procursus\'s bootstrap: apt, dpkg, a shell, OpenSSH and sudo go straight into /, as a rootful jailbreak puts them on an iPhone. SukiDroid\'s iOS lives in a folder of this app that is writable as it is: no exploit, no remount (mount -o rw /).</string>
     <string name="jailbreak_status">Status</string>
     <string name="jailbreak_state">Jailbreak</string>
     <string name="jailbreak_none">Not jailbroken</string>
@@ -254,6 +254,6 @@
     <string name="jailbreak_phone_only">Only the iPhone\'s system can be jailbroken.</string>
     <string name="jailbreak_no_firmware">Install the firmware first.</string>
     <string name="jailbreak_ssh">SSH (experimental): Procursus\'s sshd listens on port 2222, as root or mobile with the terminal password.</string>
-    <string name="jailbreak_warning">Experimental. Procursus\'s packages are built for real iPhones (iOS 15 and later) and not every one runs on iDroid. Packages are other people\'s software, under their own licenses.</string>
+    <string name="jailbreak_warning">Experimental. Procursus\'s packages are built for real iPhones (iOS 14 and later) and not every one runs on SukiDroid. Packages are other people\'s software, under their own licenses.</string>
 
 </resources>

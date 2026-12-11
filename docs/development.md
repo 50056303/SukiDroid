@@ -26,8 +26,8 @@ Two locations on a device can hold the firmware, selected via `IDROID_TARGET`
 - **`shell` (default):** `/data/local/tmp/idroid`, run as `adb`'s shell user. Logs go to
   `/data/local/tmp/idroid/boot.log` and any `ikernel` option can be passed directly to
   `scripts/boot.sh`.
-- **`app`:** the Android app's own data directory (`/data/user/0/dev.idroid.panel/files`),
-  accessed as the app's user via `run-as dev.idroid.panel`.
+- **`app`:** the Android app's own data directory (`/data/user/0/io.github.castorifet.sukidroid/files`),
+  accessed as the app's user via `run-as io.github.castorifet.sukidroid`.
 
 - **`local`:** this machine, which must be arm64 Linux (5.13 or later; 5.10 where the
   processor has no PAuth), with no device and no `adb`. `ikernel` is a static binary that
@@ -76,7 +76,7 @@ IDROID_TARGET=local scripts/test-guest.sh
 
 - **View iOS log in the app:**
   ```sh
-  adb shell run-as dev.idroid.panel cat files/ikernel.log
+  adb shell run-as io.github.castorifet.sukidroid cat files/ikernel.log
   ```
 - **Pass `ikernel` flags to the app's next boot:** write one argument per line in
   `files/ikernel.args`.
@@ -117,7 +117,7 @@ adb forward tcp:27042 tcp:27042
 tools/panel.py swipe 0.5 0.995 0.5 0.3 shot home.png
 
 # When relocated in the app (keep local port 27042, forward to the recorded device port):
-PORT=$(adb shell run-as dev.idroid.panel cat files/panel.port)  # or files/watch/panel.port
+PORT=$(adb shell run-as io.github.castorifet.sukidroid cat files/panel.port)  # or files/watch/panel.port
 adb forward tcp:27042 tcp:$PORT
 tools/panel.py swipe 0.5 0.995 0.5 0.3 shot home.png
 ```

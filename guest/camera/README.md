@@ -14,5 +14,5 @@ rejects the paired streams, it uses preview frames for still capture. The guest
 preview sink converts NV12 without changing other compositor layers.
 
 On a foreground device, close the guest Camera and run
-`python3 spikes/camera/test-stream.py --package dev.idroid.panel` to exercise
+`python3 spikes/camera/test-stream.py --package io.github.castorifet.sukidroid` to exercise
 the two Android streams and reopen the first available lens.

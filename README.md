@@ -1,21 +1,28 @@
 <p align="center">
-  <img src="assets/idroid-logo.svg" alt="iDroid" width="96" height="96">
+  <img src="assets/sukidroid-logo.svg" alt="SukiDroid" width="96" height="96">
 </p>
 
-<h1 align="center">iDroid</h1>
+<h1 align="center">SukiDroid</h1>
 
 <p align="center">
-  Run unmodified iOS natively on Android, inside an ordinary app.<br>
+  A pink fork of <a href="https://github.com/tiann/iDroid">iDroid</a>: unmodified iOS on Android,
+  inside an ordinary app, with a built-in rootful jailbreak.<br>
   No flashing. No root. No CPU emulation.
 </p>
 
 <p align="center">
-  <a href="https://idroid.run/">Website</a> ·
-  <a href="https://github.com/tiann/iDroid/releases/latest">Download APK</a> ·
-  <a href="https://youtube.com/shorts/Af5EwiU-crM">Demo Video</a> ·
+  <a href="https://github.com/castorifet/SukiDroid/releases/latest">Download APK</a> ·
+  <a href="https://github.com/castorifet/SukiDroid/actions/workflows/build.yml">Latest builds</a> ·
   <a href="KNOWN-ISSUES.md">Known Issues</a> ·
-  <a href="https://github.com/tiann/iDroid/discussions">Discussions</a>
+  <a href="https://github.com/tiann/iDroid">Upstream iDroid</a>
 </p>
+
+> **SukiDroid is a fork of iDroid**, not the iDroid project, and is not made, tested or
+> endorsed by it. What it adds: a rootful [Procursus](https://github.com/ProcursusTeam/Procursus)
+> jailbreak, iOS display settings (resolution, UI scale, refresh rate), a switch for iOS's
+> Solarium UI, a pink theme and Traditional Chinese. Its app is `io.github.castorifet.sukidroid`,
+> so it installs beside iDroid, not over it. Below, "iDroid" is the project it is based on;
+> report SukiDroid's own problems [here](https://github.com/castorifet/SukiDroid/issues), not upstream.
 
 ---
 
@@ -100,8 +107,10 @@ The in-app setup guide checks your device automatically. See
 
 ## Getting started
 
-1. Download the latest `iDroid-*.apk` from
-   [Releases](https://github.com/tiann/iDroid/releases/latest), install it, and open it.
+1. Download the latest `SukiDroid-*.apk` from
+   [Releases](https://github.com/castorifet/SukiDroid/releases/latest) (or a build of any
+   branch from [Actions](https://github.com/castorifet/SukiDroid/actions/workflows/build.yml)),
+   install it, and open it.
 2. Follow the first-run setup guide:
    - **Check device:** checks processor, kernel, memory, storage, and GPU.
    - **Allow processes:** lifts Android's child-process ("phantom process") limit
@@ -138,9 +147,9 @@ components.
 ### Troubleshooting & bug reports
 
 Read [KNOWN-ISSUES.md](KNOWN-ISSUES.md) before opening an issue. To share logs for a bug
-report, long-press iDroid's icon → **Settings** → **Share logs** right after the problem
+report, long-press SukiDroid's icon → **Settings** → **Share logs** right after the problem
 (before reopening the app, as each boot overwrites the log) and attach the ZIP to a
-[bug report](https://github.com/tiann/iDroid/issues/new/choose).
+[bug report](https://github.com/castorifet/SukiDroid/issues/new/choose).
 
 ## Documentation
 
@@ -166,10 +175,9 @@ system calls and MIG routines taken from the tables in Apple's open-source XNU;
 `gpu/bundle/compat/` declares a few calls and records as those sources give them, and names
 one class of the firmware's IOGPU framework, for the link.
 
-The Android robot in the app's icon and boot picture is reproduced or modified from work
-created and shared by Google and used according to terms described in the
-[Creative Commons 3.0 Attribution License](https://creativecommons.org/licenses/by/3.0/).
-The apple is the project's own drawing.
+SukiDroid's cat (its icon and boot picture, `tools/gen_logo.py`) is this fork's own drawing.
+The iDroid name and picture belong to the iDroid project and are not used for this app
+([TRADEMARKS.md](TRADEMARKS.md)).
 
 ## License
 
