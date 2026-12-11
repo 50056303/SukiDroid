@@ -173,4 +173,87 @@
     <string name="update_available">Version %1$s is available</string>
     <string name="update_failed">Could not check: %1$s</string>
 
+    <!-- iOS's panel, its design and a jailbreak (SettingsActivity, DisplaySettings, FeatureFlags, Jailbreak). -->
+    <string name="settings_ios">iOS</string>
+    <string name="settings_display">Display</string>
+    <string name="settings_solarium">Liquid Glass (Solarium)</string>
+    <string name="settings_solarium_on">On: iOS\'s own design</string>
+    <string name="settings_solarium_off">Off: the design before Liquid Glass, from the next start</string>
+    <string name="settings_jailbreak">Jailbreak</string>
+    <string name="settings_look">Look</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_pink">Pink ♡</string>
+    <string name="theme_classic">Classic black</string>
+
+    <string name="restart_title">From iOS\'s next start</string>
+    <string name="restart_detail">iOS is powered off and started again with the new settings.</string>
+    <string name="restart_now">Restart iOS now</string>
+    <string name="restart_later">Later</string>
+
+    <string name="display_resolution">Resolution</string>
+    <string name="display_native">iPhone 14 (the firmware\'s)</string>
+    <string name="display_match">This phone\'s screen</string>
+    <string name="display_large">Large (iPhone 14 Pro Max\'s)</string>
+    <string name="display_mini">Small (iPhone 13 mini\'s)</string>
+    <string name="display_light">Light (iPhone 11\'s): fewer pixels to draw</string>
+    <string name="display_custom">Custom…</string>
+    <string name="display_custom_detail">Width and height in pixels</string>
+    <string name="display_custom_message">Width × height in pixels, portrait, each from %1$d to %2$d.</string>
+    <string name="display_scale">UI scale</string>
+    <string name="display_scale_auto">As the resolution goes</string>
+    <string name="display_scale_auto_detail">@3x from 1000 pixels across, @2x below</string>
+    <string name="display_scale_3">Everything as large as on an iPhone</string>
+    <string name="display_scale_2">Smaller: more fits on the screen</string>
+    <string name="display_refresh">Refresh rate</string>
+    <string name="display_refresh_auto">As fast as this screen</string>
+    <string name="display_refresh_auto_detail">%1$d Hz</string>
+    <string name="display_now">iOS gets a panel of %1$s and lays out %2$s. The settings hold from iOS\'s next start.</string>
+    <string name="display_warning">A resolution other than the firmware\'s is experimental: the Home Screen and some apps may be laid out oddly. If iOS does not start, choose iPhone 14 again.</string>
+
+    <string name="jailbreak_intro">A rootful jailbreak with Procursus\'s bootstrap: apt, dpkg, a shell, OpenSSH and sudo go straight into /, as a rootful jailbreak puts them on an iPhone. iDroid\'s iOS lives in a folder of this app that is writable as it is: no exploit, no remount (mount -o rw /).</string>
+    <string name="jailbreak_status">Status</string>
+    <string name="jailbreak_state">Jailbreak</string>
+    <string name="jailbreak_none">Not jailbroken</string>
+    <string name="jailbreak_installed">Jailbroken since %1$s</string>
+    <string name="jailbreak_pending">Waiting for iOS\'s next start: %1$s</string>
+    <string name="jailbreak_summary_on">Jailbroken (Procursus, rootful)</string>
+    <string name="jailbreak_summary_off">Rootful, with Procursus\'s bootstrap</string>
+    <string name="jailbreak_bootstrap">Bootstrap</string>
+    <string name="jailbreak_options">Options</string>
+    <string name="jailbreak_manager">Package manager</string>
+    <string name="jailbreak_manager_none">None (apt alone)</string>
+    <string name="jailbreak_install">Jailbreak</string>
+    <string name="jailbreak_install_detail">Downloads about 21 MB from apt.procurs.us</string>
+    <string name="jailbreak_install_title">Jailbreak iOS?</string>
+    <string name="jailbreak_install_message">iOS is powered off, Procursus\'s bootstrap is downloaded and unpacked into its root, and at its next start iOS prepares it and installs %1$s (from Procursus\'s repository: it needs the internet). The firmware\'s own files are left as they are.\n\nThe password of mobile and root, for sudo and SSH:</string>
+    <string name="jailbreak_queue">Install %1$s</string>
+    <string name="jailbreak_queue_detail">At iOS\'s next start, with apt</string>
+    <string name="jailbreak_password">Terminal password</string>
+    <string name="jailbreak_password_detail">mobile\'s and root\'s, set at iOS\'s next start</string>
+    <string name="jailbreak_password_message">The new password of mobile and root.</string>
+    <string name="jailbreak_log">Jailbreak log</string>
+    <string name="jailbreak_log_detail">What iOS\'s starts did: the preparation, apt</string>
+    <string name="jailbreak_log_none">Nothing yet: iOS has not started jailbroken.</string>
+    <string name="jailbreak_remove">Remove the jailbreak</string>
+    <string name="jailbreak_remove_detail">The bootstrap and the packages installed since</string>
+    <string name="jailbreak_remove_title">Remove the jailbreak?</string>
+    <string name="jailbreak_remove_message">iOS is powered off, and what the bootstrap and the packages installed since added is deleted. Files of the firmware\'s that a package replaced do not come back: installing the firmware again does that.</string>
+    <string name="jailbreak_step_start">Starting…</string>
+    <string name="jailbreak_step_off">Powering iOS off…</string>
+    <string name="jailbreak_step_download">Downloading the bootstrap…</string>
+    <string name="jailbreak_step_unpack">Unpacking into iOS…</string>
+    <string name="jailbreak_step_remove">Removing…</string>
+    <string name="jailbreak_done_title">Jailbroken ♡</string>
+    <string name="jailbreak_done">At its next start iOS prepares the bootstrap and installs %1$s. The first start takes a little longer; the jailbreak log says how it went.</string>
+    <string name="jailbreak_queued_title">Done</string>
+    <string name="jailbreak_queued">It is done at iOS\'s next start.</string>
+    <string name="jailbreak_removed_title">The jailbreak is gone</string>
+    <string name="jailbreak_removed">iOS starts as it was before.</string>
+    <string name="jailbreak_failed_title">It did not work</string>
+    <string name="jailbreak_busy">A jailbreak\'s step is running: wait for it.</string>
+    <string name="jailbreak_phone_only">Only the iPhone\'s system can be jailbroken.</string>
+    <string name="jailbreak_no_firmware">Install the firmware first.</string>
+    <string name="jailbreak_ssh">SSH (experimental): Procursus\'s sshd listens on port 2222, as root or mobile with the terminal password.</string>
+    <string name="jailbreak_warning">Experimental. Procursus\'s packages are built for real iPhones (iOS 15 and later) and not every one runs on iDroid. Packages are other people\'s software, under their own licenses.</string>
+
 </resources>

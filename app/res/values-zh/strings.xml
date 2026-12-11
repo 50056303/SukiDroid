@@ -170,4 +170,87 @@
     <string name="update_available">有新版本 %1$s</string>
     <string name="update_failed">检查失败：%1$s</string>
 
+    <!-- iOS 的屏幕、外观与越狱（SettingsActivity、DisplaySettings、FeatureFlags、Jailbreak）。 -->
+    <string name="settings_ios">iOS</string>
+    <string name="settings_display">显示</string>
+    <string name="settings_solarium">液态玻璃（Solarium）</string>
+    <string name="settings_solarium_on">开启：iOS 原本的设计</string>
+    <string name="settings_solarium_off">关闭：液态玻璃之前的旧界面，下次启动起生效</string>
+    <string name="settings_jailbreak">越狱</string>
+    <string name="settings_look">外观</string>
+    <string name="settings_theme">主题</string>
+    <string name="theme_pink">粉红色 ♡</string>
+    <string name="theme_classic">经典黑色</string>
+
+    <string name="restart_title">iOS 下次启动时生效</string>
+    <string name="restart_detail">iOS 会关机，再以新的设置重新启动。</string>
+    <string name="restart_now">立即重新启动 iOS</string>
+    <string name="restart_later">稍后</string>
+
+    <string name="display_resolution">分辨率</string>
+    <string name="display_native">iPhone 14（固件原生）</string>
+    <string name="display_match">这台手机的屏幕</string>
+    <string name="display_large">大（iPhone 14 Pro Max 的大小）</string>
+    <string name="display_mini">小（iPhone 13 mini 的大小）</string>
+    <string name="display_light">轻量（iPhone 11 的大小）：要画的像素较少</string>
+    <string name="display_custom">自定义…</string>
+    <string name="display_custom_detail">宽与高，以像素为单位</string>
+    <string name="display_custom_message">宽 × 高（像素，竖屏），各为 %1$d 到 %2$d。</string>
+    <string name="display_scale">界面缩放</string>
+    <string name="display_scale_auto">依分辨率</string>
+    <string name="display_scale_auto_detail">宽 1000 像素以上为 @3x，以下为 @2x</string>
+    <string name="display_scale_3">和 iPhone 上一样大</string>
+    <string name="display_scale_2">较小：屏幕上放得下更多东西</string>
+    <string name="display_refresh">刷新率</string>
+    <string name="display_refresh_auto">跟这个屏幕一样快</string>
+    <string name="display_refresh_auto_detail">%1$d Hz</string>
+    <string name="display_now">iOS 的屏幕是 %1$s，以 %2$s 排版。设置在 iOS 下次启动时生效。</string>
+    <string name="display_warning">固件原生以外的分辨率是实验功能：主画面和部分 App 的排版可能会怪怪的。如果 iOS 无法启动，请改回 iPhone 14。</string>
+
+    <string name="jailbreak_intro">用 Procursus 的 bootstrap 做 rootful 越狱：apt、dpkg、shell、OpenSSH 和 sudo 直接装进 /，就像 rootful 越狱工具在 iPhone 上做的一样。iDroid 的 iOS 放在这个 App 的文件夹里，本来就可以写入：不需要漏洞，也不用重新挂载（mount -o rw /）。</string>
+    <string name="jailbreak_status">状态</string>
+    <string name="jailbreak_state">越狱</string>
+    <string name="jailbreak_none">尚未越狱</string>
+    <string name="jailbreak_installed">%1$s 起已越狱</string>
+    <string name="jailbreak_pending">等待 iOS 下次启动：%1$s</string>
+    <string name="jailbreak_summary_on">已越狱（Procursus，rootful）</string>
+    <string name="jailbreak_summary_off">Rootful，使用 Procursus 的 bootstrap</string>
+    <string name="jailbreak_bootstrap">Bootstrap</string>
+    <string name="jailbreak_options">选项</string>
+    <string name="jailbreak_manager">软件包管理器</string>
+    <string name="jailbreak_manager_none">不安装（只用 apt）</string>
+    <string name="jailbreak_install">越狱</string>
+    <string name="jailbreak_install_detail">从 apt.procurs.us 下载约 21 MB</string>
+    <string name="jailbreak_install_title">要越狱 iOS 吗？</string>
+    <string name="jailbreak_install_message">iOS 会先关机，接着下载 Procursus 的 bootstrap 并解压到 iOS 的根目录。iOS 下次启动时会完成准备，并安装 %1$s（来自 Procursus 的软件源，需要网络）。固件原有的文件都不会被改动。\n\nmobile 与 root 的密码（sudo 和 SSH 用）：</string>
+    <string name="jailbreak_queue">安装 %1$s</string>
+    <string name="jailbreak_queue_detail">iOS 下次启动时用 apt 安装</string>
+    <string name="jailbreak_password">终端密码</string>
+    <string name="jailbreak_password_detail">mobile 与 root 的密码，iOS 下次启动时设置</string>
+    <string name="jailbreak_password_message">mobile 与 root 的新密码。</string>
+    <string name="jailbreak_log">越狱日志</string>
+    <string name="jailbreak_log_detail">iOS 启动时做了什么：准备、apt</string>
+    <string name="jailbreak_log_none">还没有日志：iOS 还没有在越狱状态下启动过。</string>
+    <string name="jailbreak_remove">移除越狱</string>
+    <string name="jailbreak_remove_detail">bootstrap 和之后安装的软件包</string>
+    <string name="jailbreak_remove_title">要移除越狱吗？</string>
+    <string name="jailbreak_remove_message">iOS 会先关机，然后删除 bootstrap 和之后安装的软件包所加入的文件。被软件包取代的固件文件不会回来：重新安装固件才能完全还原。</string>
+    <string name="jailbreak_step_start">开始…</string>
+    <string name="jailbreak_step_off">正在关闭 iOS…</string>
+    <string name="jailbreak_step_download">正在下载 bootstrap…</string>
+    <string name="jailbreak_step_unpack">正在解压到 iOS…</string>
+    <string name="jailbreak_step_remove">正在移除…</string>
+    <string name="jailbreak_done_title">越狱完成 ♡</string>
+    <string name="jailbreak_done">iOS 下次启动时会准备 bootstrap 并安装 %1$s。第一次启动会久一点，可以在越狱日志里看进度。</string>
+    <string name="jailbreak_queued_title">好了</string>
+    <string name="jailbreak_queued">会在 iOS 下次启动时完成。</string>
+    <string name="jailbreak_removed_title">越狱已移除</string>
+    <string name="jailbreak_removed">iOS 会像以前一样启动。</string>
+    <string name="jailbreak_failed_title">没有成功</string>
+    <string name="jailbreak_busy">越狱的步骤正在运行，请稍候。</string>
+    <string name="jailbreak_phone_only">只有 iPhone 的系统可以越狱。</string>
+    <string name="jailbreak_no_firmware">请先安装固件。</string>
+    <string name="jailbreak_ssh">SSH（实验性）：Procursus 的 sshd 在 2222 端口监听，可用 root 或 mobile 搭配终端密码登录。</string>
+    <string name="jailbreak_warning">实验功能。Procursus 的软件包是为真正的 iPhone（iOS 15 以后）编译的，不是每一个都能在 iDroid 上运行。软件包是其他人的软件，依各自的授权使用。</string>
+
 </resources>

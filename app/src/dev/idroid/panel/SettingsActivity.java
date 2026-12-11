@@ -26,15 +26,16 @@ import java.io.InputStream;
 
 /**
  * The app's settings: what the launcher's shortcut opens (a long press on the app's icon,
- * res/xml/shortcuts.xml). Checking for a new version (UpdateCheck), reporting a problem on
- * GitHub, about the app, and the licenses. A task of its
- * own (AndroidManifest.xml), so that opening it leaves iOS's where it is.
+ * res/xml/shortcuts.xml). Checking for a new version (UpdateCheck), the device, iOS's panel
+ * (DisplaySettings), its Liquid Glass design (FeatureFlags), a jailbreak (Jailbreak), the
+ * app's colours (Palette), reporting a problem on GitHub, about the app, and the licenses.
+ * A task of its own (AndroidManifest.xml), so that opening it leaves iOS's where it is.
  */
 public final class SettingsActivity extends Activity {
-    private enum Page { MAIN, ABOUT, LICENSES, TEXT }
+    private enum Page { MAIN, DISPLAY, JAILBREAK, LOG, ABOUT, LICENSES, TEXT }
 
-    private static final int WHITE = 0xFFF5F5F7, GREY = 0xFF8E8E93, GREEN = 0xFF3DDC84, RED = 0xFFFF453A,
-            CARD = 0xFF1C1C1E, LINE = 0xFF38383A;
+    /** The colours (Palette): pink or the classic black. */
+    private Palette pal;
     static final String SITE = "https://idroid.run";
     static final String SOURCE = "https://github.com/" + UpdateCheck.REPO;
 
@@ -43,15 +44,19 @@ public final class SettingsActivity extends Activity {
     private TextView back, title;
     private LinearLayout body;
     private ScrollView scroll;
-    private TextView updateDetail, logsDetail;
+    private TextView updateDetail, logsDetail, jailbreakDetail;
     private boolean checking, collecting;
+    /** What the jailbreak's work running now says (Jailbreak.busy), kept over the pages. */
+    private static volatile String jailbreakStatus;
 
     @Override
     protected void onCreate(Bundle saved) {
+        pal = Palette.apply(this);
         super.onCreate(saved);
+        pal.bars(this);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.BLACK);
+        root.setBackgroundColor(pal.background);
         root.setFitsSystemWindows(true);
 
         LinearLayout bar = new LinearLayout(this);
@@ -60,13 +65,13 @@ public final class SettingsActivity extends Activity {
         back = new TextView(this);
         back.setText("‹");
         back.setTextSize(34);
-        back.setTextColor(GREEN);
+        back.setTextColor(pal.accent);
         back.setPadding(dp(8), 0, dp(12), dp(4));
         back.setOnClickListener(v -> goBack());
         bar.addView(back);
         title = new TextView(this);
         title.setTextSize(28);
-        title.setTextColor(WHITE);
+        title.setTextColor(pal.text);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setSingleLine();
         title.setEllipsize(TextUtils.TruncateAt.END);
@@ -111,6 +116,7 @@ public final class SettingsActivity extends Activity {
         switch (page) {
             case MAIN: finish(); return;
             case TEXT: go(Page.LICENSES); return;
+            case LOG: go(Page.JAILBREAK); return;
             default: go(Page.MAIN);
         }
     }
@@ -123,9 +129,12 @@ public final class SettingsActivity extends Activity {
 
     private void render() {
         body.removeAllViews();
-        updateDetail = logsDetail = null;
+        updateDetail = logsDetail = jailbreakDetail = null;
         switch (page) {
             case MAIN: main(); break;
+            case DISPLAY: display(); break;
+            case JAILBREAK: jailbreak(); break;
+            case LOG: log(); break;
             case ABOUT: about(); break;
             case LICENSES: licenses(); break;
             case TEXT: text(); break;
@@ -152,6 +161,21 @@ public final class SettingsActivity extends Activity {
                     getString(on ? R.string.settings_watch_charger_on : R.string.settings_watch_charger_off),
                     v -> { BatteryLink.setWatchOnCharger(this, !on); go(Page.MAIN); });
         }
+        if (Device.current(this) == Device.PHONE) {
+            g = group(getString(R.string.settings_ios));
+            row(g, getString(R.string.settings_display), DisplaySettings.describe(this) + " · " + refreshName(DisplaySettings.refreshChoice(this)),
+                    v -> go(Page.DISPLAY));
+            boolean off = FeatureFlags.solariumOff(this);
+            toggle(g, getString(R.string.settings_solarium),
+                    getString(off ? R.string.settings_solarium_off : R.string.settings_solarium_on), !off, on -> {
+                        FeatureFlags.setSolariumOff(this, !on);
+                        go(Page.MAIN);
+                        offerRestart();
+                    });
+            row(g, getString(R.string.settings_jailbreak), jailbreakSummary(), v -> go(Page.JAILBREAK));
+        }
+        g = group(getString(R.string.settings_look));
+        row(g, getString(R.string.settings_theme), themeName(Palette.theme(this)), v -> chooseTheme());
         g = group(null);
         row(g, getString(R.string.settings_feedback), getString(R.string.settings_feedback_detail), v -> feedback());
         logsDetail = row(g, getString(R.string.settings_logs), getString(R.string.settings_logs_detail), v -> shareLogs());
@@ -190,6 +214,368 @@ public final class SettingsActivity extends Activity {
                 .show();
     }
 
+    /** The phone's panel (DisplaySettings): resolution, UI scale and refresh rate, from the next boot. */
+    private void display() {
+        title.setText(R.string.settings_display);
+        DisplaySettings.Resolution now = DisplaySettings.resolution(this);
+        LinearLayout g = group(getString(R.string.display_resolution));
+        android.util.DisplayMetrics m = DisplaySettings.screen(this);
+        for (DisplaySettings.Resolution r : DisplaySettings.Resolution.values()) {
+            String label, detail;
+            switch (r) {
+                case MATCH:
+                    label = getString(R.string.display_match);
+                    detail = Math.min(m.widthPixels, m.heightPixels) + " × " + Math.max(m.widthPixels, m.heightPixels);
+                    break;
+                case CUSTOM: {
+                    int[] wh = DisplaySettings.custom(this);
+                    label = getString(R.string.display_custom);
+                    detail = now == r ? wh[0] + " × " + wh[1] : getString(R.string.display_custom_detail);
+                    break;
+                }
+                default:
+                    label = getString(resolutionName(r));
+                    detail = r.width + " × " + r.height;
+            }
+            choice(g, label, detail, r == now, v -> {
+                if (r == DisplaySettings.Resolution.CUSTOM) {
+                    customResolution();
+                    return;
+                }
+                DisplaySettings.setResolution(this, r);
+                go(Page.DISPLAY);
+            });
+        }
+        g = group(getString(R.string.display_scale));
+        int scale = DisplaySettings.scaleChoice(this);
+        for (int s : DisplaySettings.SCALES) {
+            String label = s == 0 ? getString(R.string.display_scale_auto) : "@" + s + "x";
+            int detail = s == 0 ? R.string.display_scale_auto_detail : s == 3 ? R.string.display_scale_3 : R.string.display_scale_2;
+            choice(g, label, getString(detail), s == scale, v -> {
+                DisplaySettings.setScale(this, s);
+                go(Page.DISPLAY);
+            });
+        }
+        g = group(getString(R.string.display_refresh));
+        int fastest = DisplaySettings.fastest(this), hz = DisplaySettings.refreshChoice(this);
+        for (int rate : DisplaySettings.RATES) {
+            if (rate > fastest) continue;
+            choice(g, refreshName(rate), rate == 0 ? getString(R.string.display_refresh_auto_detail, fastest) : null,
+                    rate == hz, v -> {
+                        DisplaySettings.setRefresh(this, rate);
+                        go(Page.DISPLAY);
+                    });
+        }
+        paragraph(getString(R.string.display_now, DisplaySettings.describe(this), DisplaySettings.points(this)));
+        g = group(null);
+        action(g, getString(R.string.restart_now), getString(R.string.restart_detail), pal.accent, v -> restartIos());
+        paragraph(getString(R.string.display_warning));
+    }
+
+    private static int resolutionName(DisplaySettings.Resolution r) {
+        switch (r) {
+            case LARGE: return R.string.display_large;
+            case MINI: return R.string.display_mini;
+            case LIGHT: return R.string.display_light;
+            default: return R.string.display_native;
+        }
+    }
+
+    private String refreshName(int hz) {
+        return hz == 0 ? getString(R.string.display_refresh_auto) : hz + " Hz";
+    }
+
+    private void customResolution() {
+        int[] wh = DisplaySettings.custom(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        android.widget.EditText w = number(wh[0]), h = number(wh[1]);
+        box.addView(w, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        TextView times = new TextView(this);
+        times.setText(" × ");
+        times.setTextSize(18);
+        box.addView(times);
+        box.addView(h, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.display_custom)
+                .setMessage(getString(R.string.display_custom_message, DisplaySettings.MIN_SIDE, DisplaySettings.MAX_SIDE))
+                .setView(box)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, which) -> {
+                    int width, height;
+                    try {
+                        width = Integer.parseInt(w.getText().toString().trim());
+                        height = Integer.parseInt(h.getText().toString().trim());
+                    } catch (NumberFormatException e) {
+                        width = height = 0;
+                    }
+                    if (!DisplaySettings.setCustom(this, width, height))
+                        android.widget.Toast.makeText(this, getString(R.string.display_custom_message,
+                                DisplaySettings.MIN_SIDE, DisplaySettings.MAX_SIDE), android.widget.Toast.LENGTH_LONG).show();
+                    go(Page.DISPLAY);
+                })
+                .show();
+    }
+
+    private android.widget.EditText number(int value) {
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        e.setText(String.valueOf(value));
+        e.setGravity(Gravity.CENTER);
+        e.setSelectAllOnFocus(true);
+        return e;
+    }
+
+    /** A rootful jailbreak with Procursus's bootstrap (Jailbreak). */
+    private void jailbreak() {
+        title.setText(R.string.settings_jailbreak);
+        paragraph(getString(R.string.jailbreak_intro));
+        boolean installed = Jailbreak.installed(this);
+        LinearLayout g = group(getString(R.string.jailbreak_status));
+        jailbreakDetail = info(g, getString(R.string.jailbreak_state), jailbreakState(installed));
+        if (Jailbreak.busy() && jailbreakStatus != null) {
+            jailbreakDetail.setText(jailbreakStatus);
+            jailbreakDetail.setTextColor(pal.accent);
+        }
+        info(g, getString(R.string.jailbreak_bootstrap), "Procursus · iphoneos-arm64/1700 · rootful");
+        g = group(getString(R.string.jailbreak_options));
+        Jailbreak.Manager manager = manager();
+        row(g, getString(R.string.jailbreak_manager), managerName(manager), v -> chooseManager());
+        g = group(null);
+        if (!installed) {
+            action(g, getString(R.string.jailbreak_install), getString(R.string.jailbreak_install_detail), pal.accent,
+                    v -> confirmInstall());
+        } else {
+            if (manager != Jailbreak.Manager.NONE)
+                action(g, getString(R.string.jailbreak_queue, manager.title), getString(R.string.jailbreak_queue_detail),
+                        pal.accent, v -> queue(manager, null));
+            row(g, getString(R.string.jailbreak_password), getString(R.string.jailbreak_password_detail), v -> changePassword());
+            row(g, getString(R.string.jailbreak_log), getString(R.string.jailbreak_log_detail), v -> go(Page.LOG));
+            action(g, getString(R.string.jailbreak_remove), getString(R.string.jailbreak_remove_detail), pal.error,
+                    v -> confirmRemove());
+        }
+        paragraph(getString(R.string.jailbreak_ssh));
+        paragraph(getString(R.string.jailbreak_warning));
+    }
+
+    private String jailbreakState(boolean installed) {
+        if (!installed) return getString(R.string.jailbreak_none);
+        long at = Jailbreak.installedAt(this);
+        String state = getString(R.string.jailbreak_installed, at == 0 ? "?" :
+                java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                        .format(new java.util.Date(at)));
+        String pending = Jailbreak.pending(this);
+        return pending == null ? state : state + "\n" + getString(R.string.jailbreak_pending, pending);
+    }
+
+    /** On the main page: what the jailbreak is now. */
+    private String jailbreakSummary() {
+        if (Jailbreak.busy() && jailbreakStatus != null) return jailbreakStatus;
+        return getString(Jailbreak.installed(this) ? R.string.jailbreak_summary_on : R.string.jailbreak_summary_off);
+    }
+
+    private Jailbreak.Manager manager() {
+        String name = getSharedPreferences("jailbreak", MODE_PRIVATE).getString("manager", Jailbreak.Manager.SILEO.name());
+        try {
+            return Jailbreak.Manager.valueOf(name);
+        } catch (IllegalArgumentException e) {
+            return Jailbreak.Manager.SILEO;
+        }
+    }
+
+    private String managerName(Jailbreak.Manager m) {
+        return m.title != null ? m.title : getString(R.string.jailbreak_manager_none);
+    }
+
+    private void chooseManager() {
+        Jailbreak.Manager[] all = Jailbreak.Manager.values();
+        String[] names = new String[all.length];
+        for (int i = 0; i < all.length; i++) names[i] = managerName(all[i]);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.jailbreak_manager)
+                .setSingleChoiceItems(names, manager().ordinal(), (d, which) -> {
+                    d.dismiss();
+                    getSharedPreferences("jailbreak", MODE_PRIVATE).edit().putString("manager", all[which].name()).apply();
+                    go(Page.JAILBREAK);
+                })
+                .show();
+    }
+
+    private android.widget.EditText passwordField(String value) {
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        e.setSingleLine();
+        e.setText(value);
+        e.setSelectAllOnFocus(true);
+        return e;
+    }
+
+    private android.widget.FrameLayout padded(View v) {
+        android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+        f.setPadding(dp(24), dp(8), dp(24), 0);
+        f.addView(v);
+        return f;
+    }
+
+    private boolean jailbreakIdle() {
+        if (!Jailbreak.busy()) return true;
+        android.widget.Toast.makeText(this, R.string.jailbreak_busy, android.widget.Toast.LENGTH_SHORT).show();
+        return false;
+    }
+
+    private void confirmInstall() {
+        if (!jailbreakIdle()) return;
+        Jailbreak.Manager manager = manager();
+        android.widget.EditText pw = passwordField(Jailbreak.DEFAULT_PASSWORD);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.jailbreak_install_title)
+                .setMessage(getString(R.string.jailbreak_install_message, managerName(manager)))
+                .setView(padded(pw))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.jailbreak_install, (d, which) -> {
+                    String password = pw.getText().toString();
+                    if (password.isEmpty() || password.contains("\n")) password = Jailbreak.DEFAULT_PASSWORD;
+                    final String chosen = password;
+                    work(R.string.jailbreak_done_title, getString(R.string.jailbreak_done, managerName(manager)),
+                            (app, p) -> Jailbreak.install(app, manager, chosen, p));
+                })
+                .show();
+    }
+
+    private void queue(Jailbreak.Manager manager, String password) {
+        if (!jailbreakIdle()) return;
+        work(R.string.jailbreak_queued_title, getString(R.string.jailbreak_queued),
+                (app, p) -> Jailbreak.queue(app, manager, password));
+    }
+
+    private void changePassword() {
+        android.widget.EditText pw = passwordField("");
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.jailbreak_password)
+                .setMessage(R.string.jailbreak_password_message)
+                .setView(padded(pw))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, which) -> {
+                    String password = pw.getText().toString();
+                    if (!password.isEmpty() && !password.contains("\n")) queue(null, password);
+                })
+                .show();
+    }
+
+    private void confirmRemove() {
+        if (!jailbreakIdle()) return;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.jailbreak_remove_title)
+                .setMessage(R.string.jailbreak_remove_message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.jailbreak_remove, (d, which) ->
+                        work(R.string.jailbreak_removed_title, getString(R.string.jailbreak_removed),
+                                (app, p) -> Jailbreak.remove(app, p)))
+                .show();
+    }
+
+    private interface JailbreakWork {
+        void run(android.content.Context app, Jailbreak.Progress p) throws IOException;
+    }
+
+    /**
+     * Runs a jailbreak's work on a thread of its own, its steps on the page as they come, then
+     * says how it went, offering to start iOS where it went well.
+     */
+    private void work(int doneTitle, String done, JailbreakWork w) {
+        final android.content.Context app = getApplicationContext();
+        jailbreakStatus = getString(R.string.jailbreak_step_start);
+        go(Page.JAILBREAK);
+        new Thread(() -> {
+            String error = null;
+            try {
+                w.run(app, (step, percent) -> {
+                    String status = app.getString(step) + (percent >= 0 ? " " + percent + "%" : "");
+                    if (status.equals(jailbreakStatus)) return;
+                    jailbreakStatus = status;
+                    runOnUiThread(() -> {
+                        if (jailbreakDetail != null) {
+                            jailbreakDetail.setText(status);
+                            jailbreakDetail.setTextColor(pal.accent);
+                        }
+                    });
+                });
+            } catch (IOException | RuntimeException e) {
+                error = String.valueOf(e.getMessage());
+            }
+            final String err = error;
+            jailbreakStatus = null;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (page == Page.JAILBREAK || page == Page.MAIN) render();
+                android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this);
+                if (err != null) {
+                    b.setTitle(R.string.jailbreak_failed_title).setMessage(err).setPositiveButton(android.R.string.ok, null);
+                } else {
+                    b.setTitle(doneTitle).setMessage(done)
+                            .setNegativeButton(R.string.restart_later, null)
+                            .setPositiveButton(R.string.restart_now, (d, which) -> restartIos());
+                }
+                b.show();
+            });
+        }, "jailbreak").start();
+    }
+
+    /** What the jailbroken system's boots did (idroid-jbinit's log). */
+    private void log() {
+        title.setText(R.string.jailbreak_log);
+        String log = Jailbreak.log(this);
+        TextView t = label(body, log != null && !log.isEmpty() ? log : getString(R.string.jailbreak_log_none), 12, pal.text);
+        t.setTypeface(Typeface.MONOSPACE);
+        t.setTextIsSelectable(true);
+    }
+
+    private String themeName(Palette.Theme t) {
+        return getString(t == Palette.Theme.PINK ? R.string.theme_pink : R.string.theme_classic);
+    }
+
+    private void chooseTheme() {
+        Palette.Theme now = Palette.theme(this);
+        Palette.Theme[] all = Palette.Theme.values();
+        String[] names = new String[all.length];
+        for (int i = 0; i < all.length; i++) names[i] = themeName(all[i]);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.settings_theme)
+                .setSingleChoiceItems(names, now.ordinal(), (d, which) -> {
+                    d.dismiss();
+                    if (all[which] == now) return;
+                    Palette.setTheme(this, all[which]);
+                    recreate();  // the page stays (onSaveInstanceState)
+                })
+                .show();
+    }
+
+    /** A setting that holds from iOS's next start: offered now. */
+    private void offerRestart() {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.restart_title)
+                .setMessage(R.string.restart_detail)
+                .setNegativeButton(R.string.restart_later, null)
+                .setPositiveButton(R.string.restart_now, (d, which) -> restartIos())
+                .show();
+    }
+
+    /** Powers iOS off, and opens the app again, which boots it with what the settings say now. */
+    private void restartIos() {
+        if (!jailbreakIdle()) return;
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            Kernel.shutdown();
+            runOnUiThread(() -> {
+                startActivity(new android.content.Intent(app, MainActivity.class)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK));
+                finish();
+            });
+        }, "restart").start();
+    }
+
     private void about() {
         title.setText(R.string.settings_about);
         LinearLayout head = new LinearLayout(this);
@@ -199,11 +585,11 @@ public final class SettingsActivity extends Activity {
         ImageView icon = new ImageView(this);
         icon.setImageDrawable(getApplicationInfo().loadIcon(getPackageManager()));
         head.addView(icon, new LinearLayout.LayoutParams(dp(88), dp(88)));
-        TextView name = label(head, "iDroid", 24, WHITE);
+        TextView name = label(head, "iDroid", 24, pal.text);
         name.setTypeface(Typeface.DEFAULT_BOLD);
         name.setPadding(0, dp(10), 0, 0);
         name.setGravity(Gravity.CENTER_HORIZONTAL);
-        label(head, getString(R.string.settings_version, version()), 14, GREY).setGravity(Gravity.CENTER_HORIZONTAL);
+        label(head, getString(R.string.settings_version, version()), 14, pal.secondary).setGravity(Gravity.CENTER_HORIZONTAL);
         body.addView(head);
 
         paragraph(getString(R.string.about_body));
@@ -232,6 +618,7 @@ public final class SettingsActivity extends Activity {
         row(g, "lzfse-cgo (LZFSE)", "MIT, BSD-3-Clause", v -> UpdateCheck.open(this, "https://github.com/blacktop/lzfse-cgo"));
         row(g, "go-plist", "BSD", v -> UpdateCheck.open(this, "https://github.com/blacktop/go-plist"));
         row(g, "golang-lru", "MPL-2.0", v -> UpdateCheck.open(this, "https://github.com/hashicorp/golang-lru"));
+        row(g, "compress (zstd)", "BSD-3-Clause", v -> UpdateCheck.open(this, "https://github.com/klauspost/compress"));
         row(g, "Go", "BSD-3-Clause", v -> UpdateCheck.open(this, "https://go.dev/LICENSE"));
         row(g, getString(R.string.licenses_robot), "CC BY 3.0",
                 v -> UpdateCheck.open(this, "https://developer.android.com/distribute/marketing-tools/brand-guidelines"));
@@ -244,7 +631,7 @@ public final class SettingsActivity extends Activity {
 
     private void text() {
         title.setText("LICENSE".equals(textAsset) ? R.string.licenses_gpl : R.string.licenses_notices);
-        TextView t = label(body, reflow(readAsset(textAsset)), 13, WHITE);
+        TextView t = label(body, reflow(readAsset(textAsset)), 13, pal.text);
         t.setTextIsSelectable(true);
     }
 
@@ -274,7 +661,7 @@ public final class SettingsActivity extends Activity {
         checking = true;
         if (updateDetail != null) {
             updateDetail.setText(R.string.update_checking);
-            updateDetail.setTextColor(GREY);
+            updateDetail.setTextColor(pal.secondary);
         }
         UpdateCheck.check(this, (newer, error) -> {
             checking = false;
@@ -282,13 +669,13 @@ public final class SettingsActivity extends Activity {
             if (updateDetail != null) {
                 if (error != null) {
                     updateDetail.setText(getString(R.string.update_failed, error));
-                    updateDetail.setTextColor(RED);
+                    updateDetail.setTextColor(pal.error);
                 } else if (newer == null) {
                     updateDetail.setText(getString(R.string.update_latest, version()));
-                    updateDetail.setTextColor(GREEN);
+                    updateDetail.setTextColor(pal.accent);
                 } else {
                     updateDetail.setText(getString(R.string.update_available, newer.version));
-                    updateDetail.setTextColor(GREEN);
+                    updateDetail.setTextColor(pal.accent);
                 }
             }
             if (newer != null) UpdateCheck.offer(this, newer, false);
@@ -301,7 +688,7 @@ public final class SettingsActivity extends Activity {
         collecting = true;
         if (logsDetail != null) {
             logsDetail.setText(R.string.logs_collecting);
-            logsDetail.setTextColor(GREY);
+            logsDetail.setTextColor(pal.secondary);
         }
         final android.content.Context app = getApplicationContext();
         new Thread(() -> {
@@ -319,7 +706,7 @@ public final class SettingsActivity extends Activity {
                 if (isFinishing() || isDestroyed()) return;
                 if (logsDetail != null) {
                     logsDetail.setText(z != null ? getString(R.string.settings_logs_detail) : getString(R.string.logs_failed, err));
-                    logsDetail.setTextColor(z != null ? GREY : RED);
+                    logsDetail.setTextColor(z != null ? pal.secondary : pal.error);
                 }
                 if (z != null) LogShare.share(this, z);
             });
@@ -377,21 +764,21 @@ public final class SettingsActivity extends Activity {
     }
 
     private void paragraph(CharSequence s) {
-        TextView t = label(body, s, 14, GREY);
+        TextView t = label(body, s, 14, pal.secondary);
         t.setPadding(dp(4), dp(16), dp(4), 0);
     }
 
     /** A card of rows, with a heading above it if one is given. */
     private LinearLayout group(String heading) {
         if (heading != null) {
-            TextView h = label(body, heading.toUpperCase(java.util.Locale.getDefault()), 13, GREY);
+            TextView h = label(body, heading.toUpperCase(java.util.Locale.getDefault()), 13, pal.secondary);
             h.setPadding(dp(16), dp(24), dp(16), 0);
         }
         LinearLayout g = new LinearLayout(this);
         g.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(CARD);
-        bg.setCornerRadius(dp(12));
+        bg.setColor(pal.card);
+        bg.setCornerRadius(dp(pal.corner));
         g.setBackground(bg);
         g.setClipToOutline(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
@@ -403,9 +790,54 @@ public final class SettingsActivity extends Activity {
 
     /** A row of a card: its label, a line under it if given (returned, to change), and a chevron. */
     private TextView row(LinearLayout group, String label, String detail, View.OnClickListener click) {
+        Row r = row(group, label, detail, pal.text, click);
+        trailing(r.view, "›", 22, pal.secondary);
+        return r.detail;
+    }
+
+    /** A row that does something at once (its label in `color`), without a chevron. */
+    private TextView action(LinearLayout group, String label, String detail, int color, View.OnClickListener click) {
+        return row(group, label, detail, color, click).detail;
+    }
+
+    /** A row that only says (no tap). */
+    private TextView info(LinearLayout group, String label, String detail) {
+        Row r = row(group, label, detail, pal.text, null);
+        r.view.setClickable(false);
+        r.view.setBackground(null);
+        return r.detail;
+    }
+
+    /** One of a card's choices: a check mark at the chosen one. */
+    private void choice(LinearLayout group, String label, String detail, boolean chosen, View.OnClickListener click) {
+        Row r = row(group, label, detail, pal.text, click);
+        trailing(r.view, chosen ? "✓" : "", 20, pal.accent);
+    }
+
+    /** A row with a switch. */
+    private void toggle(LinearLayout group, String label, String detail, boolean on,
+                        java.util.function.Consumer<Boolean> changed) {
+        android.widget.Switch sw = new android.widget.Switch(this);
+        sw.setChecked(on);
+        Row r = row(group, label, detail, pal.text, v -> sw.toggle());
+        r.view.addView(sw);
+        sw.setOnCheckedChangeListener((button, checked) -> changed.accept(checked));
+    }
+
+    private static final class Row {
+        final LinearLayout view;
+        final TextView detail;
+
+        Row(LinearLayout view, TextView detail) {
+            this.view = view;
+            this.detail = detail;
+        }
+    }
+
+    private Row row(LinearLayout group, String label, String detail, int color, View.OnClickListener click) {
         if (group.getChildCount() > 0) {
             View line = new View(this);
-            line.setBackgroundColor(LINE);
+            line.setBackgroundColor(pal.line);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1);
             lp.leftMargin = dp(16);
             group.addView(line, lp);
@@ -418,21 +850,24 @@ public final class SettingsActivity extends Activity {
         r.setOnClickListener(click);
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
-        label(texts, label, 17, WHITE);
-        TextView d = detail != null ? label(texts, detail, 13, GREY) : null;
+        label(texts, label, 17, color);
+        TextView d = detail != null ? label(texts, detail, 13, pal.secondary) : null;
         r.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        TextView chevron = new TextView(this);
-        chevron.setText("›");
-        chevron.setTextSize(22);
-        chevron.setTextColor(GREY);
-        chevron.setPadding(dp(8), 0, 0, dp(2));
-        r.addView(chevron);
         group.addView(r);
-        return d;
+        return new Row(r, d);
+    }
+
+    private void trailing(LinearLayout row, String mark, float sp, int color) {
+        TextView t = new TextView(this);
+        t.setText(mark);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        t.setPadding(dp(8), 0, 0, dp(2));
+        row.addView(t);
     }
 
     private Drawable ripple() {
-        return new RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF), null,
+        return new RippleDrawable(android.content.res.ColorStateList.valueOf(pal.ripple), null,
                 new android.graphics.drawable.ColorDrawable(Color.WHITE));
     }
 

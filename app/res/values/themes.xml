@@ -2,4 +2,31 @@
 <resources>
     <!-- The panel: black, the whole screen. -->
     <style name="Panel" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+
+    <!-- The guide's and the settings' (Palette, which picks one before the views): pink, light
+         and soft, the default; or the classic black. Their dialogs, switches and fields
+         follow the accent. -->
+    <style name="Pink" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/pink_accent</item>
+        <item name="android:colorPrimaryDark">@color/pink_background</item>
+        <item name="android:colorAccent">@color/pink_accent</item>
+        <item name="android:colorControlActivated">@color/pink_accent</item>
+        <item name="android:windowBackground">@color/pink_background</item>
+        <item name="android:statusBarColor">@color/pink_background</item>
+        <item name="android:navigationBarColor">@color/pink_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:alertDialogTheme">@style/PinkDialog</item>
+    </style>
+    <style name="PinkDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@color/pink_accent</item>
+        <item name="android:colorControlActivated">@color/pink_accent</item>
+        <item name="android:textColorPrimary">@color/pink_text</item>
+    </style>
+    <style name="Classic" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/classic_accent</item>
+        <item name="android:colorControlActivated">@color/classic_accent</item>
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+    </style>
 </resources>

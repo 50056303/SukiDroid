@@ -67,6 +67,8 @@ final class Kernel {
         cmd.add("--battery-socket");
         cmd.add(BatteryLink.socketPath(c).getPath());
         GuestFiles.install(c, new File(home, "root"));  // the speaker's driver, the app installer, an 8-bit framebuffer
+        FeatureFlags.apply(c, new File(home, "root"));  // the settings' Solarium
+        DisplaySettings.prepare(c, new File(home, "root"));  // MobileGestalt asked again where the panel changed
         // Hardware rendering, where the GPU's host starts.
         boolean phone = Device.current(c) == Device.PHONE;
         java.util.List<String> gpu = Gpu.start(c, home);
@@ -83,6 +85,8 @@ final class Kernel {
             cmd.add("--guest-env");
             cmd.add("CA_DISABLE_ASYNCHRONOUS=1");
         }
+        // The settings' panel: its resolution, UI scale and refresh rate (DisplaySettings).
+        cmd.addAll(DisplaySettings.kernelArgs(c));
         if (override == null && port != PanelLink.PORT) {
             cmd.add("--panel-port");
             cmd.add(String.valueOf(port));

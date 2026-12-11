@@ -91,10 +91,12 @@ final class Gpu {
                 List<String> flags = Kernel.lines(new File(home, "gpu-host.args"));
                 if (flags.isEmpty()) cmd.add("-v"); else cmd.addAll(flags);
                 // The pictures are the guest's panel (--mode): the app lays the panel out by
-                // them, and the identity says what the guest was told to draw. A watch's stay the
+                // them, and the settings (ikernel's --panel) or the identity say what the guest
+                // was told to draw. A watch's stay the
                 // iPhone's, as its case is sized from the watch's own (PanelView, WatchCase).
                 if (Device.current(c) != Device.WATCH) {
-                    int[] panel = panel(home);
+                    int[] panel = DisplaySettings.panel(c);  // the settings' resolution, else the root's
+                    if (panel == null) panel = panel(home);
                     if (panel != null)
                         Collections.addAll(cmd, "--mode", panel[0] + "x" + panel[1]);
                 }
