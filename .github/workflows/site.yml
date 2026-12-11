@@ -20,6 +20,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.repository == 'tiann/iDroid'   # iDroid's website, not a fork's
     runs-on: ubuntu-latest
     environment:
       name: github-pages

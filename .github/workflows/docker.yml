@@ -41,6 +41,7 @@ permissions:
 
 jobs:
   build:
+    if: github.repository == 'tiann/iDroid'   # iDroid's image (ghcr.io/tiann/idroid), not a fork's
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     permissions:

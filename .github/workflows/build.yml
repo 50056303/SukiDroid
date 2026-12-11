@@ -1,0 +1,205 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Builds SukiDroid's APK with every part (ikernel, fwprep, the GPU path, the speaker's driver,
+# the camera provider, the IPA installer and the DNS bridge) on GitHub's Xcode 27 runner, as
+# scripts/build-*.sh do by hand, and keeps it as the run's artifact (Actions → the run →
+# Artifacts). A tag v* also puts it on that tag's release, which the app's check for new
+# versions offers (UpdateCheck.java).
+#
+# This is the fork's copy of apk.yml (iDroid's own, which runs only in tiann/iDroid): the same
+# steps, SukiDroid's names, every branch built.
+#
+# Signing: a build installs over an earlier one only when both are signed with the same key.
+# Give the repository a secret SUKIDROID_KEYSTORE, a keystore made once, base64:
+#   keytool -genkeypair -keystore sukidroid.keystore -storepass android -keypass android \
+#     -alias debug -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SukiDroid"
+#   base64 -w0 sukidroid.keystore     (macOS: base64 -i sukidroid.keystore)
+# (the store's and the key's password "android" and the alias "debug" are what
+# scripts/build-apk.sh signs with). Without it a key made for the run signs the build, and a
+# tag is not released.
+name: Build SukiDroid
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths-ignore: ['site/**', '**/*.md', '.github/workflows/site.yml', '.github/workflows/issues.yml', '.github/workflows/pr-review.yml', '.github/workflows/docker.yml', '.github/ISSUE_TEMPLATE/**', '.github/scripts/**', '.github/prompts/**']
+  pull_request:
+    paths-ignore: ['site/**', '**/*.md', '.github/workflows/site.yml', '.github/workflows/issues.yml', '.github/workflows/pr-review.yml', '.github/workflows/docker.yml', '.github/ISSUE_TEMPLATE/**', '.github/scripts/**', '.github/prompts/**']
+  workflow_dispatch:
+
+# A newer push to a branch or pull request ends its older run. A tag's run goes to its end.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # Not in tiann/iDroid, whose own builds are apk.yml's.
+    if: github.repository != 'tiann/iDroid'
+    runs-on: xcode-27
+    # The first run builds the GPU stack (Rust, Mesa's Turnip, the Metal bundle) from nothing;
+    # later ones take most of it from the caches below.
+    timeout-minutes: 240
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      # The GPU library takes the metallibs committed in reims-vgpu's working copy, not ones
+      # this runner's Xcode compiles, so that a kept target directory stays fresh (gpu/README.md).
+      RVG_COMMITTED_METALLIBS: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # all of the history and its tags: the app's version (scripts/build-apk.sh)
+
+      # A fork's clone may lack the tags the version is counted from: take iDroid's.
+      - name: Tags
+        run: |
+          git describe --tags --match 'v[0-9]*' >/dev/null 2>&1 ||
+            git fetch --no-tags https://github.com/tiann/iDroid.git '+refs/tags/v*:refs/tags/v*' || true
+          echo "version: $(git describe --tags --match 'v[0-9]*' 2>/dev/null || echo none)"
+
+      - name: Toolchains
+        run: |
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          test -d "$ANDROID_HOME/ndk/29.0.14206865"
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/fwprep/go.mod
+          cache-dependency-path: tools/fwprep/go.sum
+
+      # reims-vgpu's build (Rust) is most of the time: its dependencies, its target directory and
+      # the two working copies are kept between runs, per pinned sources and patches (apk.yml
+      # says why the working copies too).
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            work/src/reims-vgpu
+            work/src/metal2vulkan
+          key: gpu2-${{ hashFiles('gpu/sources.lock', 'gpu/patches/**') }}
+          restore-keys: gpu2-
+
+      # Turnip and what loads it, built from the pinned Mesa and libadrenotools.
+      - uses: actions/cache@v6
+        id: driver
+        with:
+          path: build/gpu/driver
+          key: driver-${{ hashFiles('gpu/sources.lock', 'scripts/build-gpu.sh', 'scripts/source-terms.py', 'gpu/host/vulkan_shim.*', 'gpu/env.sh', '.github/workflows/build.yml') }}
+
+      # The Metal bundle, from the same sources and gpu/bundle alone, with this file's Xcode.
+      - uses: actions/cache@v6
+        id: bundle
+        with:
+          path: |
+            build/gpu/bundle/reims-graphics.bundle
+            build/gpu/bundle-watch/reims-graphics.bundle
+          key: bundle-${{ hashFiles('gpu/sources.lock', 'gpu/patches/**', 'gpu/bundle/**', 'gpu/env.sh', 'scripts/build-gpu.sh', '.github/workflows/build.yml') }}
+
+      - name: GPU sources
+        run: |
+          # As apk.yml: a kept working copy gets the patches anew in place, keeping its index's
+          # time where its HEAD did not change; one that cannot is cloned anew beside the
+          # target directory.
+          IDX=work/src/reims-vgpu/.git/index
+          WAS=$(git -C work/src/reims-vgpu rev-parse -q --verify HEAD 2>/dev/null || true)
+          if [ -f $IDX ]; then touch -r $IDX "$RUNNER_TEMP/index-time"; fi
+          if scripts/gpu-sources.sh; then
+            if [ -f "$RUNNER_TEMP/index-time" ] && [ "$(git -C work/src/reims-vgpu rev-parse HEAD)" = "$WAS" ]; then
+              touch -r "$RUNNER_TEMP/index-time" $IDX
+            fi
+          else
+            find work/src/reims-vgpu work/src/metal2vulkan -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +
+            scripts/gpu-sources.sh
+          fi
+          cd work/src/reims-vgpu
+          rustup toolchain install   # the one its rust-toolchain.toml names
+          rustup target add aarch64-linux-android
+
+      - name: ikernel
+        run: scripts/build.sh
+      - name: Camera provider, speaker driver, IPA installer and DNS bridge (iOS)
+        run: |
+          scripts/build-camera.sh
+          scripts/build-audio.sh
+          scripts/build-installer.sh
+          scripts/build-dns.sh
+      - name: GPU library, Metal bundle, host
+        env:
+          BUNDLE: ${{ steps.bundle.outputs.cache-hit != 'true' && 'bundle' || '' }}
+        run: JOBS=$(sysctl -n hw.ncpu) scripts/build-gpu.sh lib $BUNDLE host
+      - name: Turnip and libadrenotools (gpu-host --driver)
+        if: steps.driver.outputs.cache-hit != 'true'
+        run: |
+          brew install meson bison flex glslang
+          python3 -m pip install --user --break-system-packages mako packaging pyyaml
+          PATH="$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$PATH" scripts/build-gpu.sh driver
+
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.SUKIDROID_KEYSTORE }}
+        run: |
+          mkdir -p build
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 --decode > build/debug.keystore
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "::error::a release needs the fork's key (secret SUKIDROID_KEYSTORE, see the top of build.yml)"; exit 1
+          else
+            echo "::warning::no SUKIDROID_KEYSTORE secret: signed with a key made for this run, so it will not install over another build (see the top of build.yml)"
+          fi
+
+      - name: APK
+        run: |
+          scripts/build-apk.sh | tee build/apk.log
+          # Every part is in it: build-apk.sh only warns about a missing one.
+          if grep '^build-apk.sh: no' build/apk.log; then exit 1; fi
+          NAME=SukiDroid-${GITHUB_REF_NAME//\//-}
+          [[ "$GITHUB_REF" == refs/tags/* ]] || NAME=SukiDroid-$(git describe --tags --match 'v[0-9]*' --always)
+          mkdir -p out && cp build/apk/idroid.apk "out/$NAME.apk"
+          (cd out && shasum -a 256 "$NAME.apk" | tee "$NAME.apk.sha256")
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+          {
+            echo "### $NAME"
+            echo
+            echo "Package \`$(grep -o 'package="[^"]*"' app/AndroidManifest.xml | cut -d'"' -f2)\`, $(grep '^build-apk.sh: version' build/apk.log | cut -d' ' -f3-)"
+            echo
+            echo '```'
+            cat "out/$NAME.apk.sha256"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.NAME }}
+          path: out/
+          if-no-files-found: error
+
+  release:
+    if: github.repository != 'tiann/iDroid' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG=$GITHUB_REF_NAME
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/*.apk --clobber
+          else
+            gh release create "$TAG" out/*.apk --title "SukiDroid ${TAG#v}" --latest --generate-notes \
+              --verify-tag
+          fi

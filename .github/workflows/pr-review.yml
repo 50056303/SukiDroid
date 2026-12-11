@@ -52,7 +52,7 @@ concurrency:
 jobs:
   discover:
     # APK also runs on pushes and tags; only a pull request's run brings something to review.
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request'
+    if: github.repository == 'tiann/iDroid' && (github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request')
     runs-on: ubuntu-latest
     permissions:
       contents: read

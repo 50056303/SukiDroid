@@ -59,9 +59,9 @@ jobs:
             --description "A bug report waiting for its logs" 2>/dev/null || true
           gh issue edit "$NUMBER" --add-label "$LABEL"
           gh issue comment "$NUMBER" --body-file - <<'EOF'
-          This report has no logs yet, and without them we can hardly tell what went wrong. After the problem, before opening the app again: long-press iDroid's icon → **Settings** → **Share logs**, and drop the ZIP file into a comment here (or edit it into the issue).
+          This report has no logs yet, and without them we can hardly tell what went wrong. After the problem, before opening the app again: long-press SukiDroid's icon → **Settings** → **Share logs**, and drop the ZIP file into a comment here (or edit it into the issue).
 
-          Please also read the [known issues](https://github.com/tiann/iDroid/blob/main/KNOWN-ISSUES.md): most stuck first boots are answered there. A report still without logs after a week is closed automatically; it can be reopened with them.
+          Please also read the [known issues](https://github.com/castorifet/SukiDroid/blob/main/KNOWN-ISSUES.md): most stuck first boots are answered there. A report still without logs after a week is closed automatically; it can be reopened with them.
           EOF
 
   sweep:
