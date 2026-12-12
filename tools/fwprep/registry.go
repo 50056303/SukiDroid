@@ -708,6 +708,41 @@ const (
 	registryTree  = "DeviceTree"
 )
 
+// MobileGestalt's cache of its answers, most of them taken from the registry, which
+// MobileGestaltHelper makes when there is none and keeps for as long as the build is the
+// same. One made from another registry, or from this one as an older ikernel served it,
+// keeps the answers it had: gestaltCacheVersion's stamp beside the registry says which
+// ikernel the cache's answers came from, and a cache from an older one, or from a registry
+// made again, is removed.
+//
+//	g1: IORegistryEntryPropertyKeys. Before it iOS 26's MobileGestalt found no property of
+//	    /chosen, and the cache said the fuse state was all 0: no hactivation, Unactivated, and
+//	    SpringBoard starting at Setup (a bricked device), the boot on the Apple logo.
+const (
+	gestaltCacheVersion = "g1\n"
+	gestaltCacheStamp   = "gestalt-cache.version"
+	gestaltCache        = "private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist"
+)
+
+// refreshGestaltCache removes MobileGestalt's cache from the root when the registry was made
+// again or the cache's stamp is not gestaltCacheVersion, and stamps it. Reports whether it
+// removed one.
+func refreshGestaltCache(root string, registryMade bool) (bool, error) {
+	stamp := filepath.Join(root, registryDir, gestaltCacheStamp)
+	if b, err := os.ReadFile(stamp); err == nil && string(b) == gestaltCacheVersion && !registryMade {
+		return false, nil
+	}
+	err := os.Remove(filepath.Join(root, gestaltCache))
+	removed := err == nil
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
+	}
+	if err := os.MkdirAll(filepath.Dir(stamp), 0o755); err != nil {
+		return removed, err
+	}
+	return removed, writeFileAtomic(stamp, []byte(gestaltCacheVersion))
+}
+
 // refreshRegistry makes the root's registry again when an older fwprep made it: from the
 // kept device tree, from a downloaded tree, or by updating the battery service in place.
 func refreshRegistry(root, tree string) (bool, error) {
@@ -806,6 +841,13 @@ func registryCmd(args []string) error {
 		made, err := refreshRegistry(*root, fl.Arg(0))
 		if made {
 			fmt.Println("registry: made again")
+		}
+		if err != nil {
+			return err
+		}
+		reset, err := refreshGestaltCache(*root, made)
+		if reset {
+			fmt.Println("registry: MobileGestalt's cache removed")
 		}
 		return err
 	}
