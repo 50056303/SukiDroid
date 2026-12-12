@@ -631,6 +631,34 @@ void scale_display() {
   }
 }
 
+// The artwork subtype of the panel the app's display settings give (--panel, identity.h)
+// where it is another iPhone's: the product's artwork-device-subtype, which MobileGestalt
+// answers as ArtworkDeviceSubType and UIKit takes a screen's notch, rounded corners and safe
+// areas from. With the firmware's own (2532, an iPhone 14's) on another panel, iOS 26's
+// status bar finds no visual provider whose width and notch are the screen's (STUIStatusBar's
+// Split providers match both) and shows a red bar instead: "rdar:45025538". A panel that is
+// no iPhone's keeps the firmware's.
+void panel_artwork() {
+  struct Panel { uint32_t width, height, subtype; };
+  static constexpr Panel kPanels[] = {
+      {750, 1334, 1334},  {828, 1792, 1792},  {1080, 2340, 2340}, {1125, 2436, 2436},
+      {1170, 2532, 2532}, {1179, 2556, 2556}, {1242, 2688, 2688}, {1284, 2778, 2778},
+      {1290, 2796, 2796},
+  };
+  uint32_t subtype = 0;
+  for (const Panel& p : kPanels)
+    if (p.width == kPanelWidth && p.height == kPanelHeight) subtype = p.subtype;
+  if (!subtype) return;
+  for (auto& n : g_nodes) {
+    if (n.name != "product") continue;
+    for (auto& kv : n.props.dict)
+      if (kv.first == "artwork-device-subtype" && kv.second.t == Value::kData && kv.second.s.size() == sizeof subtype) {
+        kv.second.s.assign(reinterpret_cast<const char*>(&subtype), sizeof subtype);
+        return;
+      }
+  }
+}
+
 // The disk's size is the phone's storage, where the files are: statfs answers that storage's
 // free space, and Settings takes the used space as the disk's size less that. The registry
 // is made ahead of time, maybe on another machine, so its size (128 GB) is replaced here.
@@ -670,6 +698,7 @@ void load() {
   if (!BinParser(buf.data(), buf.size()).parse(&root)) fatal("IOKit registry: bad file");
   add_node(root, -1);
   scale_display();
+  panel_artwork();
   size_disk();
   add_virtual_services();
   for (size_t i = 0; i < g_nodes.size() && g_battery < 0; ++i)
