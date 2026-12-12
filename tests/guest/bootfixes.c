@@ -9,7 +9,9 @@
 //  - setrlimit(RLIMIT_NOFILE, 512) does not break fileport_makeport;
 //  - mach_thread_self() grants a send uref balanced by mach_port_deallocate();
 //  - mach_port_set_context() / mach_port_get_context() round-trip;
-//  - IOKit Root entry publishes OSKernelCPUType and OSKernelCPUSubtype;
+//  - IOKit Root entry publishes OSKernelCPUType and OSKernelCPUSubtype, and lists its
+//    property names as IORegistryEntryPropertyKeys (iOS 26's MobileGestalt reads an entry's
+//    names this way before its properties);
 //  - sandbox_extension_issue_file gives a token (iOS 26's installd throws on an empty one)
 //    that sandbox_extension_consume takes;
 //  - kern.grade_cputype grades arm64e, arm64 and anything else as XNU does (iOS 26's
@@ -208,8 +210,16 @@ int main(void) {
     printf("iokit root cpu: type=%#x sub=%d -> %s\n", ctype, csub, ok ? "ok" : "FAIL");
     if (ct) CFRelease(ct);
     if (cs) CFRelease(cs);
-    if (root) IOObjectRelease(root);
     bad += !ok;
+
+    CFTypeRef keys = root ? IORegistryEntryCreateCFProperty(root, CFSTR("IORegistryEntryPropertyKeys"), kCFAllocatorDefault, 0) : NULL;
+    int listed = keys && CFGetTypeID(keys) == CFArrayGetTypeID() &&
+                 CFArrayContainsValue(keys, CFRangeMake(0, CFArrayGetCount(keys)), CFSTR("OSKernelCPUType"));
+    printf("iokit property keys: %ld -> %s\n", keys && CFGetTypeID(keys) == CFArrayGetTypeID() ? (long)CFArrayGetCount(keys) : -1L,
+           listed ? "ok" : "FAIL");
+    if (keys) CFRelease(keys);
+    if (root) IOObjectRelease(root);
+    bad += !listed;
   }
 
   // 9. fsync validates fd (no-op on open fd, EBADF on invalid fd) and sync returns cleanly.

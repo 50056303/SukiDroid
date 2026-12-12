@@ -2166,6 +2166,22 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
       }
       const Value* v = nullptr;
       Value snapshot;
+      Value keys;
+      if (nm == "IORegistryEntryPropertyKeys") {
+        // XNU's IORegistryEntry::copyProperty answers this name with the entry's own property
+        // names (copyPropertyKeys: an array of them), whatever the entry holds. iOS 26's
+        // MobileGestalt lists an entry's names this way before it reads one: without it,
+        // /chosen has none, and every answer taken from there (the fuse state DeviceIdentity
+        // hactivates by, chip and board ids, HardwarePlatform) is false or nil.
+        keys.t = Value::kArray;
+        for (const auto& kv : node_properties(node, snapshot).dict) {
+          Value k;
+          k.t = Value::kString;
+          k.s = kv.first;
+          keys.arr.push_back(std::move(k));
+        }
+        v = &keys;
+      }
       for (int c = node; c >= 0 && !v; c = (options & 2) ? g_nodes[c].parent : -1)
         v = node_properties(c, snapshot).get(nm.c_str());
       // Once a process for each: the compositor asks its display for two of them (underrun,
