@@ -877,11 +877,16 @@ bool net_call(int n, const uint64_t* a, Sys* out) {
       if ((ep.srcif && ep.srcif != kInterfaceIndex) || a[5]) { *out = Sys::fail(d::ENOTSUP_); return true; }
       Address dst, src;
       int e = dst.read(ep.dst, ep.dst_len);
-      // WebKit retries QUIC path migration indefinitely without NECP flow
-      // registrations. Let its TCP candidate win before it starts migrating.
-      if (!e && dst.storage.ss_family == AF_INET &&
-          reinterpret_cast<sockaddr_in*>(dst.ptr())->sin_port == htons(443) &&
-          std::string_view(g_exe_path).ends_with("/com.apple.WebKit.Networking")) {
+      // QUIC (HTTP/3, UDP to 443) gets through its handshake and then nothing more: without
+      // NECP flow registrations Network.framework keeps migrating its path, and a request
+      // waits for its timeout. WebKit races TCP and lost; any other client of CFNetwork,
+      // once a server's Alt-Svc said h3, waits the whole timeout (Sileo's 5 s: "The request
+      // timed out." for every download after its first, over h2). Unreachable at once, QUIC
+      // gives way to TCP everywhere.
+      uint16_t port = dst.storage.ss_family == AF_INET    ? reinterpret_cast<sockaddr_in*>(dst.ptr())->sin_port
+                      : dst.storage.ss_family == AF_INET6 ? reinterpret_cast<sockaddr_in6*>(dst.ptr())->sin6_port
+                                                          : 0;
+      if (!e && port == htons(443)) {
         int type;
         socklen_t length = sizeof type;
         if (!getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &length) && type == SOCK_DGRAM)

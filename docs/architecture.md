@@ -219,9 +219,11 @@ the app's network access:
 - Listening sockets accept connections from the device itself only (loopback), so firmware
   services that bind every interface (`lockdownd`, remote pairing) are not exposed on the
   Android device's network.
-- WebKit Networking falls back to TCP for HTTPS: IPv4 UDP port 443 attempts via `connectx`
-  return `ENETUNREACH` because QUIC path migration requires NECP flow registrations not yet
-  implemented in `ikernel`.
+- HTTPS falls back to TCP in every process (WebKit's, and any app's CFNetwork, such as
+  Sileo's downloads): UDP port 443 attempts via `connectx` return `ENETUNREACH` because QUIC
+  path migration requires NECP flow registrations not yet implemented in `ikernel`. Allowed,
+  HTTP/3 gets through its handshake after a server's `Alt-Svc` and then waits out the
+  request's timeout.
 
 ## Host links (panel & audio)
 
