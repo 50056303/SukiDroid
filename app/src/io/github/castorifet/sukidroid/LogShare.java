@@ -38,7 +38,10 @@ import java.util.zip.ZipOutputStream;
 final class LogShare {
     private static final long LOG_TAIL = 16L << 20, LOGCAT_TAIL = 4L << 20, CRASH_TAIL = 1L << 20;
     private static final int CRASH_REPORTS = 30;
-    private static final String[] LOGS = {"ikernel.log", "gpu-host.log", "gpu-probe.log", "fwprep.log", "fwprep-job.log", "fwprep-registry.log"};
+    private static final String[] LOGS = {"ikernel.log", "gpu-host.log", "gpu-probe.log", "fwprep.log", "fwprep-job.log",
+        "fwprep-registry.log", "fwprep-jailbreak.log"};
+    /** What a jailbroken root's boots did (idroid-jbinit's log, tools/fwprep/jailbreak.go), from the root. */
+    private static final String JBINIT_LOG = "root/private/var/idroid/jailbreak/jbinit.log";
     private static final String[] SETTINGS = {"ikernel.args", "ikernel.run", "gpu-host.args"};
     private static final String[] CRASH_DIRS = {
         "root/private/var/mobile/Library/Logs/CrashReporter", "root/private/var/root/Library/Logs/CrashReporter",
@@ -62,6 +65,7 @@ final class LogShare {
             if (processes != null) text(out, "processes.txt", processes);
             for (String name : LOGS) tail(out, name, new File(home, name), LOG_TAIL);
             for (String name : SETTINGS) tail(out, name, new File(home, name), LOG_TAIL);
+            tail(out, "jbinit.log", new File(home, JBINIT_LOG), LOG_TAIL);
             logcat(out);
             for (String d : CRASH_DIRS) crashReports(out, new File(home, d));
         }
