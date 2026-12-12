@@ -11,7 +11,9 @@
 //  - mach_port_set_context() / mach_port_get_context() round-trip;
 //  - IOKit Root entry publishes OSKernelCPUType and OSKernelCPUSubtype;
 //  - sandbox_extension_issue_file gives a token (iOS 26's installd throws on an empty one)
-//    that sandbox_extension_consume takes.
+//    that sandbox_extension_consume takes;
+//  - kern.grade_cputype grades arm64e, arm64 and anything else as XNU does (iOS 26's
+//    MobileInstallation runs no app it grades 0).
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <errno.h>
@@ -647,6 +649,35 @@ int main(void) {
     printf("sandbox extension: token '%s' handle %lld -> %s\n", token ? token : "(none)", (long long)handle,
            ok ? "ok" : "FAIL");
     free(token);
+    bad += !ok;
+  }
+
+  // kern.grade_cputype: {cputype, cpusubtype} in, the grade out.
+  {
+    static const struct { int32_t type, sub, want; } cases[] = {
+        {0x0100000C, 2, 12},                    // arm64e
+        {0x0100000C, (int32_t)0x80000002, 12},  // arm64e with the ptrauth ABI bits
+        {0x0100000C, 1, 9},                     // arm64 v8
+        {0x0100000C, 0, 8},                     // arm64
+        {0x0100000C, 3, 0},
+        {0x01000007, 3, 0},                     // x86_64
+    };
+    int ok = 1;
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+      int32_t in[2] = {cases[i].type, cases[i].sub}, grade = -1;
+      size_t len = sizeof grade;
+      int r = sysctlbyname("kern.grade_cputype", &grade, &len, in, sizeof in);
+      if (r != 0 || len != sizeof grade || grade != cases[i].want) {
+        printf("grade_cputype %#x/%#x: r=%d len=%zu grade=%d (want %d)\n", cases[i].type, cases[i].sub, r, len,
+               grade, cases[i].want);
+        ok = 0;
+      }
+    }
+    int32_t in[2] = {0x0100000C, 2}, grade = 0;
+    size_t len = sizeof grade;
+    errno = 0;
+    if (sysctlbyname("kern.grade_cputype", &grade, &len, in, 4) != -1 || errno != EINVAL) ok = 0;
+    printf("grade_cputype: %s\n", ok ? "ok" : "FAIL");
     bad += !ok;
   }
 

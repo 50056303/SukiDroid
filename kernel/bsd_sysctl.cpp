@@ -223,6 +223,8 @@ struct Dyn { char name[96]; uint8_t val[256]; uint32_t len; bool set; };
 constexpr int kDynBase = 0x2000;  // OIDs {kDynBase + index} for these
 constexpr int kResolve4Oid = 0x1fff;  // net.idroid.resolve4 (bypassing g_dyn)
 constexpr char kResolve4Name[] = "net.idroid.resolve4";
+constexpr int kGradeOid = 0x1ffe;  // kern.grade_cputype: newp is the input, not a write
+constexpr char kGradeName[] = "kern.grade_cputype";
 Dyn g_dyn[64];
 int g_ndyn;
 
@@ -307,6 +309,35 @@ Sys kern_proc_pid(int32_t pid, uint64_t oldp, uint64_t oldlenp) {
   return Sys::ok();
 }
 
+// kern.grade_cputype: newp = {cputype, cpusubtype}, oldp = int, the grade XNU's grade_binary
+// gives that pair on this arm64e host (0: cannot run). iOS 26's MobileInstallation asks it of
+// every app's Mach-O slices; with no answer each app was "Failed to find matching arch" and
+// not runnable, so SpringBoard had none to show.
+Sys grade_cputype(const uint64_t* a) {
+  uint64_t oldp = a[2], oldlenp = a[3], newp = a[4];
+  if (!newp || a[5] != 2 * sizeof(int32_t)) return Sys::fail(d::EINVAL_);
+  int32_t tuple[2];
+  if (!copy_in(tuple, newp, sizeof tuple)) return Sys::fail(d::EFAULT_);
+  int32_t grade = 0;
+  if (tuple[0] == 0x0100000C) {  // CPU_TYPE_ARM64
+    switch (tuple[1] & 0x00FFFFFF) {  // without CPU_SUBTYPE_MASK (the ptrauth ABI bits)
+      case 2: grade = 12; break;  // CPU_SUBTYPE_ARM64E
+      case 1: grade = 9; break;   // CPU_SUBTYPE_ARM64_V8
+      case 0: grade = 8; break;   // CPU_SUBTYPE_ARM64_ALL
+    }
+  }
+  if (!oldlenp) return Sys::ok();
+  uint64_t cap;
+  if (!copy_in(&cap, oldlenp, sizeof cap)) return Sys::fail(d::EFAULT_);
+  if (oldp) {
+    if (cap < sizeof grade) return Sys::fail(d::ENOMEM_);
+    if (!copy_out(oldp, &grade, sizeof grade)) return Sys::fail(d::EFAULT_);
+  }
+  uint64_t len = sizeof grade;
+  if (!copy_out(oldlenp, &len, sizeof len)) return Sys::fail(d::EFAULT_);
+  return Sys::ok();
+}
+
 }  // namespace
 
 // sysctl(int* name, u_int namelen, void* oldp, size_t* oldlenp, void* newp, size_t newlen)
@@ -319,8 +350,9 @@ Sys sysctl(Ctx&, const uint64_t* a) {
     const char* nm = reinterpret_cast<const char*>(a[4]);
     size_t nl = a[5];
     while (nl && nm[nl - 1] == 0) --nl;
-    if (nl == sizeof(kResolve4Name) - 1 && !memcmp(nm, kResolve4Name, nl)) {
-      int oid = kResolve4Oid;
+    bool grade = nl == sizeof(kGradeName) - 1 && !memcmp(nm, kGradeName, nl);
+    if (grade || (nl == sizeof(kResolve4Name) - 1 && !memcmp(nm, kResolve4Name, nl))) {
+      int oid = grade ? kGradeOid : kResolve4Oid;
       memcpy(reinterpret_cast<void*>(a[2]), &oid, 4);
       uint64_t l = 4;
       memcpy(reinterpret_cast<void*>(a[3]), &l, 8);
@@ -359,6 +391,7 @@ Sys sysctl(Ctx&, const uint64_t* a) {
     return Sys::ok();
   }
   if (n == 1 && name[0] == kResolve4Oid) return resolve4(a);
+  if (n == 1 && name[0] == kGradeOid) return grade_cputype(a);
   if (n == 1 && name[0] >= kDynBase && name[0] < kDynBase + g_ndyn) {
     Dyn& dv = g_dyn[name[0] - kDynBase];
     if (a[4]) {
@@ -391,6 +424,7 @@ Sys sysctlbyname(Ctx&, const uint64_t* a) {
   if (!g_boottime.sec) g_boottime.sec = time(nullptr) - 60;
   const char* nm = reinterpret_cast<const char*>(a[0]);
   if (a[1] == sizeof(kResolve4Name) - 1 && !memcmp(nm, kResolve4Name, a[1])) return resolve4(a);
+  if (a[1] == sizeof(kGradeName) - 1 && !memcmp(nm, kGradeName, a[1])) return grade_cputype(a);
   const Entry* e = by_name(nm, a[1]);
   if (!e) {
     Dyn* dv = dyn_find(nm, a[1]);
