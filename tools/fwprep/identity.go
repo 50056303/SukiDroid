@@ -12,11 +12,18 @@ import (
 )
 
 // The device ikernel answers as (kernel/identity.h), where the root's firmware is not the
-// phone's: the device tree's model, board and target type, the system version of the root,
-// and the panel. A phone's root has no such file, and ikernel answers as it always has.
+// phone's iOS 27.2.1: the device tree's model, board and target type, the system version of
+// the root, its kernel's version where it is known (kernels), and the panel. A root of the
+// phone's 27.2.1 has no such file, and ikernel answers as it always has.
 const identityFile = "identity"
 
 const phoneModel = "iPhone14,7"
+
+// The Darwin version and the kernel's version string of the phone's other systems, by
+// build: what kern.osrelease and kern.version answer.
+var kernels = map[string][2]string{
+	"23A5260n": {"25.0.0", "Darwin Kernel Version 25.0.0: Fri May 30 19:46:19 PDT 2025; root:xnu-12377.0.81.0.3~311/RELEASE_ARM64_T8110"},
+}
 
 // The built-in panels, in pixels and pixels an inch, by model (Apple's published sizes).
 var panels = map[string][3]int{
@@ -31,7 +38,17 @@ func writeIdentity(dir string, dt *dtNode) error {
 	path := filepath.Join(dir, identityFile)
 	m, _ := dt.prop("model")
 	model := cstr(m)
-	if model == "" || model == phoneModel {
+	var sv struct {
+		ProductVersion      string
+		ProductBuildVersion string
+	}
+	root := filepath.Join(dir, "../../../..")
+	if b, err := os.ReadFile(filepath.Join(root, "System/Library/CoreServices/SystemVersion.plist")); err == nil {
+		if _, err := plist.Unmarshal(b, &sv); err != nil {
+			sv.ProductVersion, sv.ProductBuildVersion = "", ""
+		}
+	}
+	if model == "" || model == phoneModel && (sv.ProductBuildVersion == "" || sv.ProductBuildVersion == phoneBuild) {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return err
 		}
@@ -43,15 +60,11 @@ func writeIdentity(dir string, dt *dtNode) error {
 	if strings.HasPrefix(model, "Watch") {
 		lines = append(lines, "hostname=Apple-Watch")
 	}
-	var sv struct {
-		ProductVersion      string
-		ProductBuildVersion string
+	if sv.ProductVersion != "" && sv.ProductBuildVersion != "" {
+		lines = append(lines, "os_version="+sv.ProductVersion, "os_build="+sv.ProductBuildVersion)
 	}
-	root := filepath.Join(dir, "../../../..")
-	if b, err := os.ReadFile(filepath.Join(root, "System/Library/CoreServices/SystemVersion.plist")); err == nil {
-		if _, err := plist.Unmarshal(b, &sv); err == nil {
-			lines = append(lines, "os_version="+sv.ProductVersion, "os_build="+sv.ProductBuildVersion)
-		}
+	if k, ok := kernels[sv.ProductBuildVersion]; ok {
+		lines = append(lines, "os_release="+k[0], "kern_version="+k[1])
 	}
 	if p, ok := panels[model]; ok {
 		lines = append(lines, fmt.Sprintf("panel_width=%d", p[0]), fmt.Sprintf("panel_height=%d", p[1]),

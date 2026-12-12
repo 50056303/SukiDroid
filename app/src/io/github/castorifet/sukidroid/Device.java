@@ -10,11 +10,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
 /**
- * The devices this app can be: an iPhone, as always, or an Apple Watch. Each has its own
- * firmware (one build, for one model; tools/fwprep/install.go has the same members) and its
- * own place under files/: the phone's is files/ itself, where it always was, the watch's
- * files/watch/. One runs at a time; the settings choose which (the file files/device names
- * it, absent for the phone).
+ * The devices this app can be: an iPhone, as always, the same iPhone on iOS 26.0 beta 1, or
+ * an Apple Watch. Each has its own firmware (one build, for one model; tools/fwprep/install.go
+ * has the same members) and its own place under files/: the phone's is files/ itself, where
+ * it always was, iOS 26's files/ios26/, the watch's files/watch/. One runs at a time; the
+ * settings choose which (the file files/device names it, model/build, absent for the phone).
  */
 enum Device {
     PHONE("iPhone14,7", "iPhone 14", "iOS", "27.2.1", "24B156", null,
@@ -25,6 +25,15 @@ enum Device {
             new long[] {51588L, 2415919104L, 8388608000L},
             new long[] {14_487_942_246L, 7_641_786_443L, 1_500_000_000L, 10_000_000L, 300_000_000L},
             50_000_000_000L, 1170f / 2532f, 1170),
+    /** The same iPhone on iOS 26.0 beta 1 (23A5260n, the developer seed of June 2025), in a root of its own. */
+    PHONE_26("iPhone14,7", "iPhone 14", "iOS", "26.0 beta 1", "23A5260n", "ios26",
+            "https://updates.cdn-apple.com/2025SummerSeed/fullrestores/082-57811/06987C2E-3271-40E7-A018-9113A9E7BABB/"
+                    + "iPhone14,7_26.0_23A5260n_Restore.ipsw",
+            9779458836L,
+            new String[] {"Firmware/all_flash/DeviceTree.d27ap.im4p", "044-45461-079.dmg.aea", "044-45174-078.dmg.aea"},
+            new long[] {51159L, 1845493760L, 7381975040L},
+            new long[] {12_300_000_000L, 5_800_000_000L, 1_400_000_000L, 10_000_000L, 300_000_000L},
+            45_000_000_000L, 1170f / 2532f, 1170),
     /** Apple Watch Series 9, 41 mm. Its firmware has no OS cryptex: the shared cache is on the System volume. */
     WATCH("Watch7,1", "Apple Watch Series 9", "watchOS", "27.2", "24S118", "watch",
             "https://updates.cdn-apple.com/2026FallFCS/fullrestores/142-48899/8300757E-0764-4393-ACB8-F3B486BF7D19/"
@@ -70,6 +79,21 @@ enum Device {
         this.panelWidth = panelWidth;
     }
 
+    /** Whether this is an iPhone (on whichever of its systems): the guide's device, with its apps. */
+    boolean phone() {
+        return model.startsWith("iPhone");
+    }
+
+    /** The name with the system, where two devices are the same model ("iPhone 14 (iOS 26.0 beta 1)"). */
+    String fullName() {
+        return name + " (" + system + " " + version + ")";
+    }
+
+    /** What files/device holds for this device. */
+    private String key() {
+        return model + "/" + build;
+    }
+
     /** What is downloaded, in all. */
     long downloadTotal() {
         long n = 0;
@@ -95,7 +119,7 @@ enum Device {
      * and it instead (styles kept).
      */
     CharSequence words(CharSequence text) {
-        if (this == PHONE || text == null) return text;
+        if (phone() || text == null) return text;
         android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder(text);
         String[][] swaps = {{PHONE.name, name}, {"iPhone", "Apple Watch"}, {PHONE.system, system}};
         for (String[] swap : swaps)
@@ -117,7 +141,14 @@ enum Device {
         d = PHONE;
         try {
             String name = new String(Files.readAllBytes(choice(c).toPath()), StandardCharsets.UTF_8).trim();
-            for (Device x : values()) if (x.model.equals(name)) d = x;
+            // model/build; the model alone (an older app's choice) is its first device.
+            Device byModel = null, byKey = null;
+            for (Device x : values()) {
+                if (x.key().equals(name)) byKey = x;
+                if (byModel == null && x.model.equals(name)) byModel = x;
+            }
+            if (byKey != null) d = byKey;
+            else if (byModel != null) d = byModel;
         } catch (IOException e) {
             // no choice made: the phone
         }
@@ -129,7 +160,7 @@ enum Device {
     static void select(Context c, Device d) {
         try {
             if (d == PHONE) Files.deleteIfExists(choice(c).toPath());
-            else Files.write(choice(c).toPath(), d.model.getBytes(StandardCharsets.UTF_8));
+            else Files.write(choice(c).toPath(), d.key().getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             android.util.Log.w("iDroid", "cannot keep the choice of device", e);
             return;

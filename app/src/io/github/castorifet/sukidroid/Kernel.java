@@ -70,7 +70,7 @@ final class Kernel {
         FeatureFlags.apply(c, new File(home, "root"));  // the settings' Solarium
         DisplaySettings.prepare(c, new File(home, "root"));  // MobileGestalt asked again where the panel changed
         // Hardware rendering, where the GPU's host starts.
-        boolean phone = Device.current(c) == Device.PHONE;
+        boolean phone = Device.current(c).phone();
         java.util.List<String> gpu = Gpu.start(c, home);
         cmd.addAll(gpu);
         if (phone && gpu.isEmpty()) {

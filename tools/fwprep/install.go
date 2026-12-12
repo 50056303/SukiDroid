@@ -25,9 +25,10 @@ const (
 	deviceTreeSize = 51568
 )
 
-// A device's firmware: its IPSW and the members of it install reads. A watch has no OS
-// cryptex: its shared cache is on the System volume.
+// A device's firmware: its build, its IPSW and the members of it install reads. A watch has
+// no OS cryptex: its shared cache is on the System volume.
 type firmwareSet struct {
+	build          string
 	ipswSize       int64
 	systemImage    string
 	systemSize     uint64
@@ -39,11 +40,36 @@ type firmwareSet struct {
 
 const phoneDevice = "iPhone14,7"
 
-// The firmwares install knows, by device. The watch's is watchOS 27.2 (24S118); the app's
-// FirmwareDownload.java has the same members.
-var firmwares = map[string]firmwareSet{
-	phoneDevice: {ipswSize, systemImage, systemSize, cryptexImage, cryptexSize, deviceTree, deviceTreeSize},
-	"Watch7,1":  {5578255034, "141-08453-168.dmg.aea", 5033164800, "", 0, "DeviceTree.n207sap.im4p", 39613},
+// The phone's firmware where nothing says otherwise.
+const phoneBuild = "24B156"
+
+// The firmwares install knows, by device, the first of each its own unless -build names
+// another. The phone's are iOS 27.2.1 (24B156) and iOS 26.0 beta 1 (23A5260n, the developer
+// seed of June 2025); the watch's is watchOS 27.2 (24S118). The app's Device.java has the same
+// members.
+var firmwares = map[string][]firmwareSet{
+	phoneDevice: {
+		{phoneBuild, ipswSize, systemImage, systemSize, cryptexImage, cryptexSize, deviceTree, deviceTreeSize},
+		{"23A5260n", 9779458836, "044-45174-078.dmg.aea", 7381975040, "044-45461-079.dmg.aea", 1845493760, deviceTree, 51139},
+	},
+	"Watch7,1": {{"24S118", 5578255034, "141-08453-168.dmg.aea", 5033164800, "", 0, "DeviceTree.n207sap.im4p", 39613}},
+}
+
+// firmwareFor is the device's firmware of the build, or its first where build is "".
+func firmwareFor(device, build string) (firmwareSet, error) {
+	sets, ok := firmwares[device]
+	if !ok {
+		return firmwareSet{}, fmt.Errorf("no firmware known for %s", device)
+	}
+	if build == "" {
+		return sets[0], nil
+	}
+	for _, f := range sets {
+		if f.build == build {
+			return f, nil
+		}
+	}
+	return firmwareSet{}, fmt.Errorf("no firmware %s known for %s", build, device)
 }
 
 // members are what install reads of the firmware's IPSW, the device tree first; the
@@ -67,13 +93,14 @@ func install(args []string) error {
 	socket := fl.String("local-ipsw-socket", "", "private Unix socket for IPSW descriptor")
 	keep := fl.Bool("keep", false, "keep the images afterwards")
 	device := fl.String("device", phoneDevice, "the device the firmware is for")
+	build := fl.String("build", "", "the firmware's build, where the device has more than one (default: its first)")
 	fl.Parse(args)
 	if *firmware == "" || *root == "" || *ikernel == "" {
 		usage()
 	}
-	fw, ok := firmwares[*device]
-	if !ok {
-		return fmt.Errorf("no firmware known for %s", *device)
+	fw, err := firmwareFor(*device, *build)
+	if err != nil {
+		return err
 	}
 	img := func(name string) string { return filepath.Join(*firmware, name) }
 	open := func(name string) (*image, error) { return openImage(img(name)) }

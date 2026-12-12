@@ -16,6 +16,7 @@ struct Identity {
   char hostname[32] = "iPhone";
   char os_build[32] = "24B156";         // kern.osversion
   char os_version[32] = "27.2.1";       // kern.osproductversion
+  char os_release[32] = "27.2.0";       // kern.osrelease: the kernel's Darwin version
   char kern_version[192] =
       "Darwin Kernel Version 27.2.0: Tue Oct 13 21:26:30 PDT 2026; root:xnu-13432.42.3~28/RELEASE_ARM64_T8110";
   uint32_t panel_width = 1170, panel_height = 2532, panel_ppi = 460;

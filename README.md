@@ -103,7 +103,7 @@ The in-app setup guide checks your device automatically. See
 | **Memory** | 8 GB RAM |
 | **Free storage** | 50 GB free (less when using a local IPSW file) |
 | **GPU** | Optional — Vulkan hardware rendering on supported GPUs (Qualcomm Adreno); falls back to CPU rendering otherwise |
-| **Firmware** | iOS 27.2.1 for iPhone 14, downloaded from Apple's servers during setup (Apple's software, under Apple's license; complying with that license is up to you) |
+| **Firmware** | iOS 27.2.1 for iPhone 14, downloaded from Apple's servers during setup (Apple's software, under Apple's license; complying with that license is up to you). iOS 26.0 beta 1 (23A5260n) for the same iPhone can be chosen instead in Settings → Device: it has a root of its own, and is newer to SukiDroid than 27.2.1 |
 
 ## Getting started
 

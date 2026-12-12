@@ -102,7 +102,7 @@ final class DisplaySettings {
      * firmware's (the native resolution, or a watch).
      */
     static int[] panel(Context c) {
-        if (Device.current(c) != Device.PHONE) return null;
+        if (!Device.current(c).phone()) return null;
         Resolution r = resolution(c);
         switch (r) {
             case NATIVE:
@@ -125,7 +125,7 @@ final class DisplaySettings {
 
     /** The UI scale iOS is to have; 0 where it keeps the firmware's (@3x). */
     static int scale(Context c) {
-        if (Device.current(c) != Device.PHONE) return 0;
+        if (!Device.current(c).phone()) return 0;
         int chosen = scaleChoice(c);
         int[] panel = panel(c);
         if (chosen != 0) return panel == null && chosen == 3 ? 0 : chosen;

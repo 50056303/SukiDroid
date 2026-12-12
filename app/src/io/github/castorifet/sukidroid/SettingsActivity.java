@@ -162,7 +162,7 @@ public final class SettingsActivity extends Activity {
                     getString(on ? R.string.settings_watch_charger_on : R.string.settings_watch_charger_off),
                     v -> { BatteryLink.setWatchOnCharger(this, !on); go(Page.MAIN); });
         }
-        if (Device.current(this) == Device.PHONE) {
+        if (Device.current(this).phone()) {
             g = group(getString(R.string.settings_ios));
             row(g, getString(R.string.settings_display), DisplaySettings.describe(this) + " · " + refreshName(DisplaySettings.refreshChoice(this)),
                     v -> go(Page.DISPLAY));
@@ -197,8 +197,8 @@ public final class SettingsActivity extends Activity {
             return;
         }
         new android.app.AlertDialog.Builder(this)
-                .setTitle(getString(R.string.settings_device_switch, d.name))
-                .setMessage(getString(R.string.settings_device_switch_detail, Device.current(this).name))
+                .setTitle(getString(R.string.settings_device_switch, d.fullName()))
+                .setMessage(getString(R.string.settings_device_switch_detail, Device.current(this).fullName()))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
                     final android.content.Context app = getApplicationContext();

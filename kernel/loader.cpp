@@ -212,7 +212,8 @@ void restore_metal_compositor() {
 }
 
 // The same for a cache whose patches fwprep keeps a list of its own for (a watch's: the
-// window server's two, and the face gallery left empty): fwprep wrote what its patches
+// window server's two, and the face gallery left empty; the phone's iOS 26.0 beta 1: the
+// window server's two): fwprep wrote what its patches
 // replaced into a file beside the cache when it prepared this firmware (restoreFile in
 // tools/fwprep/cache.go: "uuid HEX", then "ADDRESS WORD" a line), and those words go back, in
 // this process's copy of the pages. Nothing of the firmware is in ikernel for it. The file
@@ -596,7 +597,12 @@ void map_shared_cache(const char* guest_dir) {
   }
   closedir(d);
   if (gpu::present()) {
-    if (identity::phone()) restore_metal_compositor(); else restore_replaced_words(host);
+    // The phone's 27.2.1 cache has its words here; a cache with a list of its own in fwprep
+    // (a watch's, the phone's iOS 26.0 beta 1) has the words fwprep kept beside it.
+    char list[path::kMax];
+    snprintf(list, sizeof list, "%s/idroid-restore", host);
+    if (identity::phone() && access(list, F_OK) != 0) restore_metal_compositor();
+    else restore_replaced_words(host);
   }
   if (identity::phone()) set_counter_rate();
   patch_shared_cache_fast_svc();

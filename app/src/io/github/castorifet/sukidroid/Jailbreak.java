@@ -172,7 +172,7 @@ final class Jailbreak {
     }
 
     private static void check(Context c) throws IOException {
-        if (Device.current(c) != Device.PHONE) throw new IOException(c.getString(R.string.jailbreak_phone_only));
+        if (!Device.current(c).phone()) throw new IOException(c.getString(R.string.jailbreak_phone_only));
         if (!Kernel.hasFirmware(c)) throw new IOException(c.getString(R.string.jailbreak_no_firmware));
         if (DownloadService.running()) throw new IOException(c.getString(R.string.settings_device_busy));
     }

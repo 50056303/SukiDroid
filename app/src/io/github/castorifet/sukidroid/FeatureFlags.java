@@ -33,7 +33,7 @@ final class FeatureFlags {
 
     /** The root's flags as the settings say (Kernel.boot, before ikernel). Not on the main thread. */
     static void apply(Context c, File root) {
-        if (Device.current(c) != Device.PHONE || !new File(root, "sbin/launchd").exists()) return;
+        if (!Device.current(c).phone() || !new File(root, "sbin/launchd").exists()) return;
         boolean off = solariumOff(c);
         // A root whose file fwprep never changed is the firmware's already.
         File kept = new File(root, "System/Library/Caches/idroid/featureflags/SwiftUI.plist");

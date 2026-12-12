@@ -380,7 +380,8 @@ func installName(b []byte, cmds [][3]uint64) string {
 // list replaces are kept beside the cache (restoreFile), and ikernel puts them back at load
 // where the GPU's host runs (kernel/loader.cpp).
 var watchCodePatches = []codePatch{
-	// The window server's two (windowServerPatches below counts them).
+	// The window server's two (windowServerPatches below counts them; every list starts
+	// with them).
 	{0x183ACA964, []uint32{0xD503237F}, []uint32{branch(0x183ACA964, 0x183DB7730)}},
 	{0x183E08B14, nil, []uint32{0xD2800000, 0xD65F03C0}},
 	// NanoTimeKit: without a Metal device every face is unavailable (NTKFaceStyleIsAvailable
@@ -393,10 +394,20 @@ var watchCodePatches = []codePatch{
 	{0x1C3C03CFC, []uint32{0xD503237F}, []uint32{0xD65F03C0}},
 }
 
+// iOS 26.0 beta 1's (23A5260n): codePatches' two at this cache's addresses, where the same
+// functions of QuartzCore start with the same instructions (CA::WindowServer::AccelServer::
+// renderer(), Server::sw_renderer(), CAMetalContextCreate(), from the cache's symbols). The
+// words they replace are kept beside the cache as for the watch's (restoreFile).
+var ios26Beta1CodePatches = []codePatch{
+	{0x184E573A0, []uint32{0xD503237F}, []uint32{branch(0x184E573A0, 0x1850D53C0)}},
+	{0x184F506B0, []uint32{0xD503237F, 0xA9BE4FF4}, []uint32{0xD2800000, 0xD65F03C0}},
+}
+
 // The patches of the caches that have their own, by the UUID in the main file's header;
 // every other cache gets codePatches, which fail on a cache they were not made for.
 var patchesByCache = map[string][]codePatch{
 	"5d2c3c24243038ad87c8de1e45cab89c": watchCodePatches,
+	"ddcb1d736c93331389cf4572a4bbbaa1": ios26Beta1CodePatches,
 }
 
 // selectCodePatches chooses the patches for the cache in dir, for the calls that follow.

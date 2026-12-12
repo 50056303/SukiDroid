@@ -27,7 +27,7 @@ public final class InstallActivity extends Activity {
             return;
         }
         // Apps are the iPhone's: its installer daemon takes them, and a watch has none.
-        if (Device.current(this) != Device.PHONE) {
+        if (!Device.current(this).phone()) {
             Toast.makeText(this, R.string.ipa_phone_only, Toast.LENGTH_LONG).show();
             return;
         }
