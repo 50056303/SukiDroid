@@ -94,6 +94,7 @@ Options accepted by `ikernel` (via `scripts/boot.sh [options]`, `scripts/run.sh`
 | `--only PROG,…` | Trace only the named programs |
 | `--guest-env K=V` | Add an environment variable to traced programs (`OS_ACTIVITY_DT_MODE=1` routes `os_log` to `stderr`) |
 | `--oslog PROG,…` | These programs' `os_log` in the log: each starts with `OS_ACTIVITY_DT_MODE=1`, and what it writes to `stdout`/`stderr` is logged as `[pid N fd 2] …` (the first 4 MB of each), whatever `--only` says |
+| `--oslog-level info\|debug` | The `--oslog` programs' `info` (or `info` and `debug`) messages as well: they also start with `OS_ACTIVITY_MODE` set to it |
 | `--probe ADDR[:HITS[:REG:OFF[:OFF2]]]` | Log registers (and optional memory dereference) when execution hits a guest address |
 | `--probe-after N` | Delay `--probe` activation until `N` traps have elapsed |
 | `--poke ADDR=INSN` | Patch a 32-bit instruction at a guest address |

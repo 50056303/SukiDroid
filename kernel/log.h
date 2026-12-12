@@ -30,6 +30,10 @@ uint32_t g_log_full_mask();
 // as well, and what such a process writes to its stdout and stderr is logged ("[pid N name]
 // ..."), wherever the descriptors lead (a launchd job's go to /dev/null).
 extern char g_oslog_only[256];
+// --oslog-level info|debug: those programs' info (or info and debug) messages as well, which
+// libsystem_trace leaves out unless OS_ACTIVITY_MODE asks for them ("OS_ACTIVITY_MODE=info",
+// or "" for the default messages only).
+extern char g_oslog_level_env[40];
 extern bool g_oslog_on;  // this process's program is one of them
 bool program_listed(const char* list, const char* base);
 // Logs what this process (guest pid `pid`) writes to fd 1 or 2 (`len` bytes at `text`)

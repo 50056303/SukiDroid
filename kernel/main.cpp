@@ -45,7 +45,7 @@ void usage() {
           "usage: ikernel --root DIR [--log trap,missing,load,vm,path] [-e KEY=VALUE]... "
           "[--panel-port N] [--refresh HZ] [--panel WxH[@PPI]] [--display-scale N] "
           "[--gpu SOCKET | --gpu-record FILE] [--gpu-not PROGRAM]... "
-          "[--scratch DIR] [--battery-socket PATH] [--only PROG,...] [--oslog PROG,...] "
+          "[--scratch DIR] [--battery-socket PATH] [--only PROG,...] [--oslog PROG,...] [--oslog-level info|debug] "
           "/guest/program [args...]\n");
   exit(2);
 }
@@ -151,6 +151,11 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--scratch") && i + 1 < argc) scratch = argv[++i];
     else if (!strcmp(argv[i], "--only") && i + 1 < argc) snprintf(g_log_only, sizeof g_log_only, "%s", argv[++i]);
     else if (!strcmp(argv[i], "--oslog") && i + 1 < argc) snprintf(g_oslog_only, sizeof g_oslog_only, "%s", argv[++i]);
+    else if (!strcmp(argv[i], "--oslog-level") && i + 1 < argc) {
+      const char* level = argv[++i];
+      if (strcmp(level, "info") && strcmp(level, "debug")) usage();
+      snprintf(g_oslog_level_env, sizeof g_oslog_level_env, "OS_ACTIVITY_MODE=%s", level);
+    }
     else usage();
   }
   if (!root || i >= argc) usage();

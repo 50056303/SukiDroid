@@ -68,8 +68,8 @@ int assume_identity(uint32_t uid, uint32_t gid);
 // (debugging: OS_ACTIVITY_DT_MODE=1 sends os_log to stderr, which the trap log shows).
 extern const char* g_guest_env[16];
 extern int g_nguest_env;
-// Room for what guest_env adds: the --guest-env ones, the panel's and --oslog's.
-inline constexpr int kGuestEnvMax = 18;
+// Room for what guest_env adds: the --guest-env ones, the panel's and --oslog's two.
+inline constexpr int kGuestEnvMax = 19;
 // --refresh HZ, as the variable Core Animation reads its display's beat from (null: none):
 // added to the environment of every program.
 extern const char* g_panel_env;

@@ -19,6 +19,7 @@ namespace idroid {
 uint32_t g_log_mask = 0;
 char g_log_only[256];
 char g_oslog_only[256];
+char g_oslog_level_env[40];
 bool g_oslog_on = false;
 namespace {
 uint32_t g_full = 0;

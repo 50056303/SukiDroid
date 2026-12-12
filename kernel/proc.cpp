@@ -148,12 +148,15 @@ bool only_matches(const char* gpath) {
 // The strings added to a program's environment, into `out` (room for kGuestEnvMax): the
 // --guest-env ones, or none of them when --only names other programs (some daemons do not
 // survive a changed environment), the panel's, which every program gets, and os_log on
-// stderr for the programs --oslog names. Returns how many.
+// stderr (at --oslog-level's level) for the programs --oslog names. Returns how many.
 int guest_env(const char* gpath, const char** out) {
   int n = 0;
   {
     const char* base = strrchr(gpath, '/');
-    if (g_oslog_only[0] && program_listed(g_oslog_only, base ? base + 1 : gpath)) out[n++] = "OS_ACTIVITY_DT_MODE=1";
+    if (g_oslog_only[0] && program_listed(g_oslog_only, base ? base + 1 : gpath)) {
+      out[n++] = "OS_ACTIVITY_DT_MODE=1";
+      if (g_oslog_level_env[0]) out[n++] = g_oslog_level_env;
+    }
   }
   if (only_matches(gpath))
     for (int i = 0; i < g_nguest_env; ++i) {
