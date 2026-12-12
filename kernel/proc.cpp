@@ -20,6 +20,8 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <string>
+#include <vector>
 
 #include "commpage.h"
 #include "darwin.h"
@@ -259,6 +261,57 @@ int task_of_pid(int32_t pid) {
   return p && !p->exited ? p->task : -1;
 }
 
+// A file that begins with "#!" and its first line: the interpreter that line names and the one
+// argument it gives it (the rest of the line, its spaces trimmed), as XNU's exec reads a script
+// (imgact_shell, a line within the first 512 bytes). False for any other file.
+static bool script_interpreter(const char* host_path, std::string* interp, std::string* arg) {
+  int fd = open(host_path, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return false;
+  char line[513];
+  ssize_t n = read(fd, line, 512);
+  close(fd);
+  if (n < 3 || line[0] != '#' || line[1] != '!') return false;
+  char* end = static_cast<char*>(memchr(line, '\n', static_cast<size_t>(n)));
+  if (!end) return false;
+  *end = 0;
+  const char* p = line + 2;
+  while (*p == ' ' || *p == '\t') ++p;
+  const char* q = p;
+  while (*q && *q != ' ' && *q != '\t') ++q;
+  if (q == p) return false;
+  interp->assign(p, static_cast<size_t>(q - p));
+  while (*q == ' ' || *q == '\t') ++q;
+  const char* e = q + strlen(q);
+  while (e > q && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r')) --e;
+  arg->assign(q, static_cast<size_t>(e - q));
+  return true;
+}
+
+// Whether a file is an image exec loads: a Mach-O, thin or fat.
+static bool macho_file(const char* host_path) {
+  int fd = open(host_path, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return false;
+  uint8_t m[4] = {};
+  ssize_t n = read(fd, m, 4);
+  close(fd);
+  if (n != 4) return false;
+  uint32_t le = static_cast<uint32_t>(m[0]) | m[1] << 8 | m[2] << 16 | static_cast<uint32_t>(m[3]) << 24;
+  return le == 0xfeedfacf || le == 0xfeedface || le == 0xbebafeca || le == 0xbfbafeca;  // MH_MAGIC(_64), FAT(_64)
+}
+
+// What exec answers for a file before it replaces anything (execve, posix_spawn): 0 for a Mach-O
+// or a script whose interpreter is one; ENOEXEC for anything else, as XNU does (a shell then
+// runs the file itself), and the interpreter's own error where it cannot be found.
+static int exec_format(const char* host_path) {
+  if (macho_file(host_path)) return 0;
+  std::string interp, arg;
+  if (!script_interpreter(host_path, &interp, &arg)) return d::ENOEXEC_;
+  char hp[path::kMax];
+  if (int e = path::resolve(interp.c_str(), true, hp)) return e;
+  if (access(hp, X_OK) != 0) return d::err(errno);
+  return macho_file(hp) ? 0 : d::ENOEXEC_;  // an interpreter is no script (XNU's are not either)
+}
+
 void exec_image(const char* path_in, const char* const* argv_in, const char* const* envp_in) {
   // Copy everything that may live in the old image first.
   char path_buf[1024];
@@ -270,6 +323,24 @@ void exec_image(const char* path_in, const char* const* argv_in, const char* con
   char** envp = static_cast<char**>(calloc(nenv + 1, sizeof(char*)));
   for (int i = 0; i < argc; ++i) argv[i] = strdup(argv_in[i]);
   for (int i = 0; i < nenv; ++i) envp[i] = strdup(envp_in[i]);
+  {
+    // A script runs as its interpreter, given the interpreter's argument (if the line has one),
+    // the script's path and the arguments after the first: XNU's exec of a script.
+    char hp[path::kMax];
+    std::string interp, arg;
+    if (path::resolve(path_buf, true, hp) == 0 && !macho_file(hp) && script_interpreter(hp, &interp, &arg)) {
+      std::vector<char*> args{strdup(interp.c_str())};
+      if (!arg.empty()) args.push_back(strdup(arg.c_str()));
+      args.push_back(strdup(path_buf));
+      for (int i = 1; i < argc; ++i) args.push_back(argv[i]);
+      if (argc > 0) free(argv[0]);
+      free(argv);
+      argc = static_cast<int>(args.size());
+      argv = static_cast<char**>(calloc(argc + 1, sizeof(char*)));
+      for (int i = 0; i < argc; ++i) argv[i] = args[i];
+      snprintf(path_buf, sizeof path_buf, "%s", interp.c_str());
+    }
+  }
 
   snprintf(g_exe_path, 1024, "%s", path_buf);
   snprintf(self().path, sizeof self().path, "%s", path_buf);
@@ -401,6 +472,7 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
   const char* gpath = reinterpret_cast<const char*>(a[1]);
   if (int e = path::resolve(gpath, true, hpath)) return trap::Sys::fail(e);
   if (access(hpath, X_OK) != 0) return trap::Sys::fail(d::err(errno));
+  if (int e = exec_format(hpath)) return trap::Sys::fail(e);
 
   short flags = 0;
   uint64_t fa = 0, pa = 0;
@@ -692,6 +764,7 @@ trap::Sys execve(trap::Ctx& c, const uint64_t* a) {
   const char* gpath = reinterpret_cast<const char*>(a[0]);
   if (int e = path::resolve(gpath, true, hpath)) return trap::Sys::fail(e);
   if (access(hpath, X_OK) != 0) return trap::Sys::fail(d::err(errno));
+  if (int e = exec_format(hpath)) return trap::Sys::fail(e);
   char path_copy[1024];
   snprintf(path_copy, sizeof path_copy, "%s", gpath);
   char** argv = copy_strings(a[1]);

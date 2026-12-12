@@ -15,10 +15,14 @@
 //  - sandbox_extension_issue_file gives a token (iOS 26's installd throws on an empty one)
 //    that sandbox_extension_consume takes;
 //  - kern.grade_cputype grades arm64e, arm64 and anything else as XNU does (iOS 26's
-//    MobileInstallation runs no app it grades 0).
+//    MobileInstallation runs no app it grades 0);
+//  - a script (#!) runs through its interpreter with XNU's arguments, by posix_spawn and by
+//    execve, and a file that is neither a Mach-O nor a script is ENOEXEC (apt runs apt-key, a
+//    shell script).
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <errno.h>
+#include <mach-o/dyld.h>
 #include <fcntl.h>
 #include <mach/mach.h>
 #include <pthread.h>
@@ -65,7 +69,18 @@ static void* pidpath_worker(void* arg) {
   return NULL;
 }
 
-int main(void) {
+// The interpreter of the scripts below (this program): what XNU gives one, the line's argument,
+// the script's path and the arguments after the first.
+static int script_child(int argc, char** argv) {
+  const char* script = getenv("IDROID_SCRIPT");
+  return argc == 5 && !strcmp(argv[1], "--script-child") && script && !strcmp(argv[2], script) &&
+                 !strcmp(argv[3], "x") && !strcmp(argv[4], "y")
+             ? 0
+             : 3;
+}
+
+int main(int argc, char** argv) {
+  if (argc > 1 && !strcmp(argv[1], "--script-child")) return script_child(argc, argv);
   int bad = 0;
 
   // 1. PROC_PIDPATHINFO return value & multithreaded safety.
@@ -689,6 +704,54 @@ int main(void) {
     if (sysctlbyname("kern.grade_cputype", &grade, &len, in, 4) != -1 || errno != EINVAL) ok = 0;
     printf("grade_cputype: %s\n", ok ? "ok" : "FAIL");
     bad += !ok;
+  }
+
+  // A script runs through its interpreter; neither Mach-O nor script is ENOEXEC.
+  {
+    extern char** environ;
+    char self[1024];
+    uint32_t size = sizeof self;
+    char script[] = "/tmp/idroid_script_XXXXXX", plain[] = "/tmp/idroid_plain_XXXXXX";
+    int sfd = mkstemp(script), pfd = mkstemp(plain);
+    int ok = _NSGetExecutablePath(self, &size) == 0 && sfd >= 0 && pfd >= 0;
+    if (ok) {
+      dprintf(sfd, "#!%s  --script-child \t\nexit 9\n", self);  // the argument's spaces trimmed
+      dprintf(pfd, "echo not a script\n");
+      close(sfd), close(pfd);
+      chmod(script, 0755), chmod(plain, 0755);
+      setenv("IDROID_SCRIPT", script, 1);
+      char* args[] = {"script", "x", "y", NULL};
+      pid_t pid = 0;
+      int st = -1;
+      int rc = posix_spawn(&pid, script, NULL, NULL, args, environ);
+      ok = rc == 0 && waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+      printf("script by posix_spawn: rc=%d status=%#x -> %s\n", rc, st, ok ? "ok" : "FAIL");
+      bad += !ok;
+
+      pid = fork();
+      if (pid == 0) {
+        execve(script, args, environ);
+        _exit(errno == 0 ? 7 : 8);
+      }
+      st = -1;
+      int ok2 = pid > 0 && waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+      printf("script by execve: status=%#x -> %s\n", st, ok2 ? "ok" : "FAIL");
+      bad += !ok2;
+
+      pid = 0;
+      rc = posix_spawn(&pid, plain, NULL, NULL, args, environ);
+      int ok3 = rc == ENOEXEC;
+      errno = 0;
+      int r = execve(plain, args, environ);  // fails, and this process goes on
+      ok3 = ok3 && r == -1 && errno == ENOEXEC;
+      printf("neither Mach-O nor script: posix_spawn rc=%d, execve errno=%d -> %s\n", rc, errno, ok3 ? "ok" : "FAIL");
+      bad += !ok3;
+    } else {
+      printf("scripts: cannot set up -> FAIL\n");
+      bad += 1;
+    }
+    unlink(script);
+    unlink(plain);
   }
 
   printf(bad ? "FAILED\n" : "done\n");
