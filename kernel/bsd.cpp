@@ -31,6 +31,7 @@
 #include "commpage.h"
 #include "darwin.h"
 #include "loader.h"
+#include "tty.h"
 #include "log.h"
 #include "memobj.h"
 #include "path.h"
@@ -1226,12 +1227,10 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
     case B_getdirentries64: return do_getdirentries64(a);
     case B_fcntl: case B_fcntl_nocancel: return do_fcntl(a);
     case B_ioctl: {
-      // isatty(): TIOCGETA. Answer "not a tty" except for real terminals.
-      if (static_cast<uint32_t>(a[1]) == 0x40487413u)
-        return isatty(static_cast<int>(a[0])) ? Sys::ok() : Sys::fail(d::ENOTTY_);
-      if (static_cast<uint32_t>(a[1]) == 0x40087468u) {  // TIOCGWINSZ
-        return host(ioctl(static_cast<int>(a[0]), 0x5413, gp<void>(a[2])));
-      }
+      // Terminals and pseudo-terminals (tty.cpp): TIOCGETA (isatty, tcgetattr) and the
+      // rest, translated; ENOTTY where the descriptor is no terminal.
+      if (int e; tty::ioctl(static_cast<int>(a[0]), static_cast<uint32_t>(a[1]), gp<void>(a[2]), &e))
+        return e ? Sys::fail(d::err(e)) : Sys::ok();
       switch (static_cast<uint32_t>(a[1])) {
         case 0x800c6502u:  // SIOCSKEVFILT: the kernel event socket's filter
           return Sys::ok();

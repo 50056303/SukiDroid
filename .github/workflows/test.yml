@@ -108,6 +108,7 @@ jobs:
             build/host/locktest
             build/host/pathtest
             build/host/stattest
+            build/host/ttytest
           if-no-files-found: error
 
   fwprep:
