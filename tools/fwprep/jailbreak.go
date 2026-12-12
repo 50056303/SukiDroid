@@ -137,16 +137,10 @@ func installJailbreak(root, archive, password, packages string) error {
 			return err
 		}
 	}
-	jbinit := filepath.Join(root, jbinitPath)
-	for _, dir := range []string{filepath.Dir(jbinit), filepath.Join(root, registryDir)} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
-	}
-	if err := writeFileAtomic(jbinit, []byte(jbinitScript)); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, registryDir), 0o755); err != nil {
 		return err
 	}
-	if err := os.Chmod(jbinit, 0o755); err != nil {
+	if err := writeJbinit(root); err != nil {
 		return err
 	}
 	if err := queueJailbreak(root, password, packages); err != nil {
@@ -159,6 +153,23 @@ func installJailbreak(root, archive, password, packages string) error {
 		}
 	}
 	return ensureOwnJobs(root)
+}
+
+// writeJbinit makes the root's idroid-jbinit this fwprep's where it is missing or differs.
+// `fwprep jailbreak` writes it, and `fwprep job` (ensureOwnJobs), which the app runs before
+// every boot, keeps a jailbroken root's current: the app runs the install only when asked.
+func writeJbinit(root string) error {
+	jbinit := filepath.Join(root, jbinitPath)
+	if b, err := os.ReadFile(jbinit); err == nil && string(b) == jbinitScript {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(jbinit), 0o755); err != nil {
+		return err
+	}
+	if err := writeFileAtomic(jbinit, []byte(jbinitScript)); err != nil {
+		return err
+	}
+	return os.Chmod(jbinit, 0o755)
 }
 
 // queueJailbreak leaves what the next boot's idroid-jbinit is to do: the password of mobile
@@ -666,23 +677,40 @@ if [ -s "$Q/password" ]; then
 		rm -f "$Q/password"
 fi
 
+apt_get() {
+	DEBIAN_FRONTEND=noninteractive apt-get "$@" </dev/null
+}
+
+# While a dependency of what is installed is missing, apt installs nothing ("Unmet
+# dependencies. Try 'apt --fix-broken install'"): mend that first, as apt says. Where apt
+# will not choose, a dependency on a virtual package more than one package provides (the
+# bootstrap's libkrw0 wants a libkrw0-plugin, which a jailbreak's own package gives), the
+# first provider apt can install with what is here.
+mend() {
+	apt-get check >/dev/null 2>&1 && return 0
+	echo "mending: $(apt-get check 2>&1 | grep 'Depends:' | tr -s ' ' | tr '\n' ';')"
+	apt_get install -y -f && return 0
+	for dep in $(apt-get check 2>&1 | sed -n 's/.*Depends: \([^ ]*\).*/\1/p' | sort -u); do
+		for p in $(apt-cache showpkg "$dep" 2>/dev/null | sed '1,/^Reverse Provides:/d' | cut -d' ' -f1 | sort -u); do
+			if apt-get install -s -y -f "$p" </dev/null >/dev/null 2>&1; then
+				echo "mending: $dep from $p"
+				apt_get install -y -f "$p" && break
+			fi
+		done
+	done
+	apt-get check >/dev/null 2>&1
+}
+
 if [ -s "$Q/packages" ]; then
 	# The network can come up a while after the boot.
 	tries=0
-	until apt-get update </dev/null; do
+	until apt_get update; do
 		tries=$((tries + 1))
 		[ "$tries" -ge 20 ] && break
 		sleep 15
 	done
-	# The bootstrap has libkrw0, whose plugin (what reads the kernel) a jailbreak's own package
-	# gives; with none apt installs nothing ("Unmet dependencies"). Nothing here reads the
-	# kernel: tfp0's plugin, which needs nothing else, mends it.
-	set --
-	if dpkg -s libkrw0 >/dev/null 2>&1 &&
-		! dpkg-query -W -f '${Status} ${Provides}\n' | grep -q '^install ok installed .*libkrw0-plugin'; then
-		set -- libkrw0-tfp0
-	fi
-	if DEBIAN_FRONTEND=noninteractive apt-get install -y -f "$@" $(cat "$Q/packages") </dev/null; then
+	mend
+	if apt_get install -y -f $(cat "$Q/packages"); then
 		rm -f "$Q/packages"
 	fi
 fi

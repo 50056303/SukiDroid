@@ -202,7 +202,7 @@ func TestJailbreakInstallAndRemove(t *testing.T) {
 	}
 	// A root prepared before scripts ran prepares again, once; and libkrw0's missing plugin
 	// does not stop apt.
-	for _, want := range []string{"prepared-2", "debianutils.postinst configure", "for p in apt dash zsh bash vi", "chsh -s /usr/bin/zsh root", "apt-get install -y -f", "libkrw0-tfp0"} {
+	for _, want := range []string{"prepared-2", "debianutils.postinst configure", "for p in apt dash zsh bash vi", "chsh -s /usr/bin/zsh root", "install -y -f $(cat", "mend\n", "Reverse Provides:"} {
 		if !strings.Contains(read(jbinitPath), want) {
 			t.Errorf("idroid-jbinit lacks %q", want)
 		}
@@ -338,6 +338,37 @@ func TestJailbreakJobThroughTheRootsLinks(t *testing.T) {
 	}
 	if lds := readDaemons(t, root); !reflect.DeepEqual(lds[jailbreakJobKey], jailbreakJob()) {
 		t.Fatalf("jailbreak job = %#v", lds[jailbreakJobKey])
+	}
+}
+
+// A root jailbroken by an older fwprep gets this one's idroid-jbinit from `fwprep job` (the
+// app installs only when asked); one never jailbroken gets none.
+func TestJobRefreshesJbinit(t *testing.T) {
+	root := fakeFirmwareRoot(t)
+	if err := ensureOwnJobs(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, jbinitPath)); err == nil {
+		t.Fatal("idroid-jbinit on a root not jailbroken")
+	}
+	archive := filepath.Join(t.TempDir(), "bootstrap-ssh-iphoneos-arm.tar.zst")
+	writeBootstrap(t, archive, testBootstrap())
+	if err := installJailbreak(root, archive, "", "org.coolstar.sileo"); err != nil {
+		t.Fatal(err)
+	}
+	jbinit := filepath.Join(root, jbinitPath)
+	if err := os.WriteFile(jbinit, []byte("#!/bin/sh\necho an older one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureOwnJobs(root); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(jbinit)
+	if err != nil || string(b) != jbinitScript {
+		t.Fatalf("idroid-jbinit = %.40q, %v", b, err)
+	}
+	if fi, err := os.Stat(jbinit); err != nil || fi.Mode().Perm() != 0o755 {
+		t.Errorf("idroid-jbinit mode: %v %v", fi.Mode(), err)
 	}
 }
 

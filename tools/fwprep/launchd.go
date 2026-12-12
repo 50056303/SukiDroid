@@ -559,6 +559,11 @@ func ensureOwnJobs(root string) error {
 	if isWatch(root) {
 		return nil // iDroid's daemons are built for the phone's system
 	}
+	if jailbroken(root) {
+		if err := writeJbinit(root); err != nil {
+			return fmt.Errorf("idroid-jbinit: %w", err)
+		}
+	}
 	cachePath := filepath.Join(root, "System/Library/xpc/launchd.plist")
 	raw, err := os.ReadFile(cachePath)
 	if os.IsNotExist(err) {

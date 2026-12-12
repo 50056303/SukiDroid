@@ -69,10 +69,13 @@ preparation step, compiled both as `libfwprep.so` for the Android app and as a h
    file the firmware already has (as Procursus's own loaders do with `tar -k`), giving each
    new file its owner and mode as ikernel's `user.idroid.*` attributes, and listing what it
    made in `System/Library/Caches/idroid/jailbreak.files`. It writes
-   `/usr/libexec/idroid-jbinit`, which the job `dev.idroid.jailbreak` runs as root at every
-   boot: `prep_bootstrap.sh` once, the password of `mobile`/`root` and the package manager the
-   app queued in `/private/var/idroid/jailbreak` (through `apt`), then `uicache` where
-   `/Applications` changed (logged in `jbinit.log` there). Since launchd reads only its job
+   `/usr/libexec/idroid-jbinit` (and `fwprep job`, before every boot, keeps a jailbroken
+   root's current), which the job `dev.idroid.jailbreak` runs as root at every boot:
+   `prep_bootstrap.sh` once, the password of `mobile`/`root` and the package manager the app
+   queued in `/private/var/idroid/jailbreak` (through `apt`, mending missing dependencies
+   first as `apt --fix-broken install` does, and choosing a provider of a virtual package
+   where apt will not: the bootstrap's `libkrw0` wants a `libkrw0-plugin`), then `uicache`
+   where `/Applications` changed (logged in `jbinit.log` there). Since launchd reads only its job
    cache, the bootstrap's `/Library/LaunchDaemons` (sshd and others) go into it too, under
    their own paths, each time the jobs are refreshed. `-remove` takes away what the manifest
    lists and what `dpkg` installed since, leaving the firmware's files.
