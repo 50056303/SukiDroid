@@ -26,6 +26,11 @@ final class HomeReady {
         new File(dir(c), NAME).delete();
     }
 
+    /** When iOS said its Home Screen is up (the file's time), or 0 where it has not. */
+    static long at(Context c) {
+        return new File(dir(c), NAME).lastModified();
+    }
+
     /** Has the Home Screen of the system that runs been up for `ms`? */
     static boolean isSince(Context c, long ms) {
         long at = new File(dir(c), NAME).lastModified();  // 0: there is none

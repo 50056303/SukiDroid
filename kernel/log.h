@@ -4,6 +4,7 @@
 // writes it with one write(2). No allocation.
 #pragma once
 #include <cstdarg>
+#include <cstddef>
 #include <cstdint>
 
 namespace idroid {
@@ -24,7 +25,17 @@ extern uint32_t g_log_mask;
 // --only PROG,PROG: the detailed kinds (trap, enter, vm, path) only in these programs.
 extern char g_log_only[256];
 uint32_t g_log_full_mask();
-// Called when a process takes on a program: applies --only.
+// --oslog PROG,PROG: these programs' os_log in the kernel log. Each is started with
+// OS_ACTIVITY_DT_MODE=1 (guest_env), which has libsystem_trace write every message to stderr
+// as well, and what such a process writes to its stdout and stderr is logged ("[pid N name]
+// ..."), wherever the descriptors lead (a launchd job's go to /dev/null).
+extern char g_oslog_only[256];
+extern bool g_oslog_on;  // this process's program is one of them
+bool program_listed(const char* list, const char* base);
+// Logs what this process (guest pid `pid`) writes to fd 1 or 2 (`len` bytes at `text`)
+// where g_oslog_on.
+void oslog_write(int pid, int fd, const char* text, size_t len);
+// Called when a process takes on a program: applies --only and --oslog.
 void log_program(const char* base);
 // The kernel's own log descriptor (a dup of the host stderr at a high number); the guest
 // cannot close or replace it.

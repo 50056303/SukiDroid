@@ -1003,8 +1003,10 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
         t[m] = 0;
         logf("  write fd %d: %s", static_cast<int>(a[0]), t);
       }
+      if (g_oslog_on && (a[0] == 1 || a[0] == 2))
+        oslog_write(proc::self_pid(), static_cast<int>(a[0]), gp<char>(a[1]), a[2]);
       long r = write(static_cast<int>(a[0]), gp<void>(a[1]), a[2]);
-      if (r < 0 && errno == EBADF && (a[0] == 1 || a[0] == 2)) {
+      if (r < 0 && errno == EBADF && (a[0] == 1 || a[0] == 2) && !g_oslog_on) {
         // stdout/stderr closed by the guest's setup: keep the text in the kernel log.
         logf("[pid %d fd %d] %.*s", proc::self_pid(), static_cast<int>(a[0]),
              static_cast<int>(a[2] > 900 ? 900 : a[2]), gp<char>(a[1]));
@@ -1047,6 +1049,18 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
           t[m] = 0;
           logf("  writev fd %d: %s", static_cast<int>(a[0]), t);
         }
+      }
+      if (g_oslog_on && (a[0] == 1 || a[0] == 2) && a[2] > 0 && a[2] <= 64) {
+        // One message in several pieces (libsystem_trace's _os_trace_writev): logged whole.
+        const iovec* v = gp<iovec>(a[1]);
+        char t[3000];
+        size_t m = 0;
+        for (int k = 0; k < static_cast<int>(a[2]) && m < sizeof t; ++k) {
+          size_t n = v[k].iov_len < sizeof t - m ? v[k].iov_len : sizeof t - m;
+          memcpy(t + m, v[k].iov_base, n);
+          m += n;
+        }
+        oslog_write(proc::self_pid(), static_cast<int>(a[0]), t, m);
       }
       return host(writev(static_cast<int>(a[0]), gp<iovec>(a[1]), static_cast<int>(a[2])));
     }

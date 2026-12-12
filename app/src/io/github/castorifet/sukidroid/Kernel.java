@@ -87,6 +87,12 @@ final class Kernel {
         }
         // The settings' panel: its resolution, UI scale and refresh rate (DisplaySettings).
         cmd.addAll(DisplaySettings.kernelArgs(c));
+        if (Device.current(c) == Device.PHONE_26) {
+            // A beta whose boot is still being made to work: what SpringBoard and backboardd say
+            // (os_log) is in ikernel's log, for the logs a report shares (LogShare).
+            cmd.add("--oslog");
+            cmd.add("SpringBoard,backboardd");
+        }
         if (override == null && port != PanelLink.PORT) {
             cmd.add("--panel-port");
             cmd.add(String.valueOf(port));

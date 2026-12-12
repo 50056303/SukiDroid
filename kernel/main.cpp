@@ -45,7 +45,7 @@ void usage() {
           "usage: ikernel --root DIR [--log trap,missing,load,vm,path] [-e KEY=VALUE]... "
           "[--panel-port N] [--refresh HZ] [--panel WxH[@PPI]] [--display-scale N] "
           "[--gpu SOCKET | --gpu-record FILE] [--gpu-not PROGRAM]... "
-          "[--scratch DIR] [--battery-socket PATH] "
+          "[--scratch DIR] [--battery-socket PATH] [--only PROG,...] [--oslog PROG,...] "
           "/guest/program [args...]\n");
   exit(2);
 }
@@ -150,6 +150,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--gpu-not") && i + 1 < argc) gpu::keep_from(argv[++i]);
     else if (!strcmp(argv[i], "--scratch") && i + 1 < argc) scratch = argv[++i];
     else if (!strcmp(argv[i], "--only") && i + 1 < argc) snprintf(g_log_only, sizeof g_log_only, "%s", argv[++i]);
+    else if (!strcmp(argv[i], "--oslog") && i + 1 < argc) snprintf(g_oslog_only, sizeof g_oslog_only, "%s", argv[++i]);
     else usage();
   }
   if (!root || i >= argc) usage();

@@ -18,26 +18,49 @@ namespace idroid {
 // are unconditional.
 uint32_t g_log_mask = 0;
 char g_log_only[256];
+char g_oslog_only[256];
+bool g_oslog_on = false;
 namespace {
 uint32_t g_full = 0;
 }
 uint32_t g_log_full_mask() { return g_full; }
 
+bool program_listed(const char* list, const char* base) {
+  size_t n = strlen(base);
+  for (const char* p = list; *p;) {
+    const char* e = strchr(p, ',');
+    size_t len = e ? static_cast<size_t>(e - p) : strlen(p);
+    if (len == n && strncmp(p, base, n) == 0) return true;
+    p += len + (e ? 1 : 0);
+  }
+  return false;
+}
+
 void log_program(const char* base) {
+  g_oslog_on = g_oslog_only[0] && program_listed(g_oslog_only, base);
   if (!g_log_only[0]) return;
   if (!g_full) g_full = g_log_mask;
   constexpr uint32_t kDetail = static_cast<uint32_t>(Log::kTrap) | static_cast<uint32_t>(Log::kEnter) |
                                static_cast<uint32_t>(Log::kVm) | static_cast<uint32_t>(Log::kPath) |
                                static_cast<uint32_t>(Log::kCaller);
-  bool match = false;
-  size_t n = strlen(base);
-  for (const char* p = g_log_only; *p;) {
-    const char* e = strchr(p, ',');
-    size_t len = e ? static_cast<size_t>(e - p) : strlen(p);
-    if (len == n && strncmp(p, base, n) == 0) match = true;
-    p += len + (e ? 1 : 0);
+  g_log_mask = program_listed(g_log_only, base) ? g_full : (g_full & ~kDetail);
+}
+
+void oslog_write(int pid, int fd, const char* text, size_t len) {
+  // A process that logs without end (a loop of messages) does not fill the log: the first
+  // kOslogBytes of each program's run.
+  constexpr size_t kOslogBytes = 4u << 20;
+  static size_t written = 0;
+  if (!g_oslog_on || written >= kOslogBytes) return;
+  written += len;
+  // Each line of it on a line of the log's own, its process before it.
+  for (size_t at = 0; at < len;) {
+    const char* nl = static_cast<const char*>(memchr(text + at, '\n', len - at));
+    size_t end = nl ? static_cast<size_t>(nl - text) : len;
+    if (end > at) logf("[pid %d fd %d] %.*s", pid, fd, static_cast<int>(end - at > 3000 ? 3000 : end - at), text + at);
+    at = end + 1;
   }
-  g_log_mask = match ? g_full : (g_full & ~kDetail);
+  if (written >= kOslogBytes) logf("[pid %d] (no more of its os_log: %zu bytes)", pid, written);
 }
 
 void log_init() {

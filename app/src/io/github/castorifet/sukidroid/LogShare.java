@@ -31,9 +31,9 @@ import java.util.zip.ZipOutputStream;
  * and the firmware's preparation, the debugging files beside them, this app's logcat and iOS's
  * crash reports. A log is its last LOG_TAIL bytes: ikernel's grows for as long as iOS runs.
  *
- * Where iOS runs and has not said its Home Screen is up (a boot that stays on the Apple logo,
- * which leaves no crash to read), first what each of its processes is doing (stuck): a table
- * of them, and in ikernel's log where every thread of the ones a boot waits on stands.
+ * Where a phone's iOS runs, first what each of its processes is doing (processes): a table
+ * of them, and in ikernel's log where every thread of the ones a boot waits on stands (a boot
+ * that stays on the Apple logo leaves no crash to read).
  */
 final class LogShare {
     private static final long LOG_TAIL = 16L << 20, LOGCAT_TAIL = 4L << 20, CRASH_TAIL = 1L << 20;
@@ -56,7 +56,7 @@ final class LogShare {
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
         File zip = new File(dir, "sukidroid-logs-" + stamp + ".zip");
         File home = Kernel.home(c);
-        String processes = stuck(c);  // before ikernel's log is read: its threads' lines go there
+        String processes = processes(c);  // before ikernel's log is read: its threads' lines go there
         try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(zip))) {
             text(out, "device.txt", "Collected " + new Date() + "\n\n" + SettingsActivity.device(c) + "\n" + listing(home));
             if (processes != null) text(out, "processes.txt", processes);
@@ -152,16 +152,19 @@ final class LogShare {
     }
 
     /**
-     * Where a phone's iOS runs and its Home Screen is not up (HomeReady): its processes, how much
-     * of a processor each took over SAMPLE_MS, and their threads, as a table; and each thread of
-     * the ones WAITED_ON names and of busy ones logs, in ikernel's log, where its guest code
-     * stands (kernel/signals.h's kDumpSignal: "ikernel: thread ..." and its frames' return
-     * addresses, to look up in the shared cache). Null where there is nothing to say.
+     * Where a phone's iOS runs: its processes, how much of a processor each took over SAMPLE_MS,
+     * and their threads, as a table, with whether iOS said its Home Screen is up (HomeReady);
+     * and each thread of the ones WAITED_ON names and of busy ones logs, in ikernel's log, where
+     * its guest code stands (kernel/signals.h's kDumpSignal: "ikernel: thread ..." and its
+     * frames' return addresses, to look up in the shared cache). Null where there is nothing to
+     * say. Logs are shared when something is wrong, the Home Screen up or not (a screen that
+     * stays on the Apple logo after iOS said so): the processes stand still for a second each.
      */
-    private static String stuck(Context c) {
-        if (!Device.current(c).phone() || HomeReady.isSince(c, 0)) return null;
+    private static String processes(Context c) {
+        if (!Device.current(c).phone()) return null;
         List<Guest> guests = guests();
         if (guests.isEmpty()) return null;
+        long ready = HomeReady.at(c);
         long began = android.os.SystemClock.uptimeMillis();
         long[] before = new long[guests.size()];
         for (int i = 0; i < guests.size(); i++) before[i] = guests.get(i).ticks;
@@ -176,8 +179,10 @@ final class LogShare {
             if (Arrays.asList(WAITED_ON).contains(g.name)) logged.add(0, g);
             else if (g.percent >= BUSY_PERCENT) logged.add(g);
         }
-        StringBuilder s = new StringBuilder("iOS's processes, the Home Screen not up (host pid, state, % of a processor over "
-                + SAMPLE_MS + " ms, processor seconds in all, threads, name):\n");
+        StringBuilder s = new StringBuilder(ready == 0 ? "iOS has not said its Home Screen is up.\n"
+                : "iOS said its Home Screen is up " + (System.currentTimeMillis() - ready) / 1000 + " s ago.\n");
+        s.append("iOS's processes (host pid, state, % of a processor over ").append(SAMPLE_MS)
+                .append(" ms, processor seconds in all, threads, name):\n");
         guests.sort((x, y) -> Long.compare(y.ticks, x.ticks));
         for (Guest g : guests)
             s.append(String.format(Locale.ROOT, "%7d %s %4s %8.1f %4d  %s%n", g.pid, g.state,
