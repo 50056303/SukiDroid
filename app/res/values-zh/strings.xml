@@ -186,6 +186,19 @@
     <string name="restart_now">立即重新启动 iOS</string>
     <string name="restart_later">稍后</string>
 
+    <string name="display_mode">显示方式</string>
+    <string name="display_fullscreen">全屏</string>
+    <string name="display_fullscreen_detail">隐藏 Android 的状态栏和导航栏，iOS 占满整个屏幕</string>
+    <string name="display_windowed">非全屏</string>
+    <string name="display_windowed_detail">保留 Android 的状态栏和导航栏，iOS 画面放在两者中间</string>
+    <string name="display_size">iOS 画面大小</string>
+    <string name="display_size_fit">尽量放大</string>
+    <string name="display_size_fit_detail">用上所有空间，保持 iOS 的比例</string>
+    <string name="display_size_pixels">原始像素（1:1）</string>
+    <string name="display_size_pixels_detail">iOS 的每个像素对应这块屏幕的一个像素（放得下时）</string>
+    <string name="display_size_custom_detail">可用空间的 %1$d%% 到 %2$d%%</string>
+    <string name="display_size_custom_message">iOS 画面的大小，以可用空间的百分比表示：%1$d 到 %2$d。</string>
+    <string name="display_window_now">这两项会立即生效，无需重启 iOS。iOS 画面缩小时，点在画面外太远的地方不会传给 iOS；离边缘 5 mm 以内的仍算从边缘滑入。</string>
     <string name="display_resolution">分辨率</string>
     <string name="display_native">iPhone 14（固件原生）</string>
     <string name="display_match">这台手机的屏幕</string>

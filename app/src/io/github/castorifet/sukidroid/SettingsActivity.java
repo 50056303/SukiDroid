@@ -164,7 +164,8 @@ public final class SettingsActivity extends Activity {
         }
         if (Device.current(this).phone()) {
             g = group(getString(R.string.settings_ios));
-            row(g, getString(R.string.settings_display), DisplaySettings.describe(this) + " · " + refreshName(DisplaySettings.refreshChoice(this)),
+            row(g, getString(R.string.settings_display), DisplaySettings.describe(this) + " · " + refreshName(DisplaySettings.refreshChoice(this))
+                            + " · " + windowName(),
                     v -> go(Page.DISPLAY));
             boolean off = FeatureFlags.solariumOff(this);
             toggle(g, getString(R.string.settings_solarium),
@@ -215,11 +216,39 @@ public final class SettingsActivity extends Activity {
                 .show();
     }
 
-    /** The phone's panel (DisplaySettings): resolution, UI scale and refresh rate, from the next boot. */
+    /**
+     * The phone's panel (DisplaySettings): how it shows on this screen and its size there, at
+     * once; resolution, UI scale and refresh rate, from the next boot.
+     */
     private void display() {
         title.setText(R.string.settings_display);
+        LinearLayout g = group(getString(R.string.display_mode));
+        boolean windowed = DisplaySettings.windowed(this);
+        choice(g, getString(R.string.display_fullscreen), getString(R.string.display_fullscreen_detail), !windowed, v -> {
+            DisplaySettings.setWindowed(this, false);
+            go(Page.DISPLAY);
+        });
+        choice(g, getString(R.string.display_windowed), getString(R.string.display_windowed_detail), windowed, v -> {
+            DisplaySettings.setWindowed(this, true);
+            go(Page.DISPLAY);
+        });
+        g = group(getString(R.string.display_size));
+        int size = DisplaySettings.sizeChoice(this);
+        boolean offered = false;
+        for (int choice : DisplaySettings.SIZES) {
+            offered |= choice == size;
+            String detail = choice == DisplaySettings.SIZE_FIT ? getString(R.string.display_size_fit_detail)
+                    : choice == DisplaySettings.SIZE_PIXELS ? getString(R.string.display_size_pixels_detail) : null;
+            choice(g, sizeName(choice), detail, choice == size, v -> {
+                DisplaySettings.setSize(this, choice);
+                go(Page.DISPLAY);
+            });
+        }
+        choice(g, getString(R.string.display_custom), offered ? getString(R.string.display_size_custom_detail,
+                DisplaySettings.MIN_SIZE, DisplaySettings.MAX_SIZE) : sizeName(size), !offered, v -> customSize());
+        paragraph(getString(R.string.display_window_now));
         DisplaySettings.Resolution now = DisplaySettings.resolution(this);
-        LinearLayout g = group(getString(R.string.display_resolution));
+        g = group(getString(R.string.display_resolution));
         android.util.DisplayMetrics m = DisplaySettings.screen(this);
         for (DisplaySettings.Resolution r : DisplaySettings.Resolution.values()) {
             String label, detail;
@@ -280,6 +309,51 @@ public final class SettingsActivity extends Activity {
             case LIGHT: return R.string.display_light;
             default: return R.string.display_native;
         }
+    }
+
+    /** How the panel shows on this screen, for the settings' row: "Windowed · 75%". */
+    private String windowName() {
+        String mode = getString(DisplaySettings.windowed(this) ? R.string.display_windowed : R.string.display_fullscreen);
+        int size = DisplaySettings.sizeChoice(this);
+        return size == DisplaySettings.SIZE_FIT ? mode : mode + " · " + sizeName(size);
+    }
+
+    private String sizeName(int size) {
+        if (size == DisplaySettings.SIZE_FIT) return getString(R.string.display_size_fit);
+        if (size == DisplaySettings.SIZE_PIXELS) return getString(R.string.display_size_pixels);
+        return String.format(java.util.Locale.ROOT, "%d%%", size);
+    }
+
+    /** A size of the user's: a percentage of the room the panel has. */
+    private void customSize() {
+        int size = DisplaySettings.sizeChoice(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        android.widget.EditText percent = number(size > 0 ? size : DisplaySettings.MAX_SIZE);
+        box.addView(percent, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        TextView unit = new TextView(this);
+        unit.setText(" %");
+        unit.setTextSize(18);
+        box.addView(unit);
+        String message = getString(R.string.display_size_custom_message, DisplaySettings.MIN_SIZE, DisplaySettings.MAX_SIZE);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.display_size)
+                .setMessage(message)
+                .setView(box)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, which) -> {
+                    int value;
+                    try {
+                        value = Integer.parseInt(percent.getText().toString().trim());
+                    } catch (NumberFormatException e) {
+                        value = 0;
+                    }
+                    if (!DisplaySettings.setSize(this, value))
+                        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
+                    go(Page.DISPLAY);
+                })
+                .show();
     }
 
     private String refreshName(int hz) {

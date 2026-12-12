@@ -27,10 +27,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The phone's front: the panel showing what iOS presents, as large as this screen takes it
- * (the whole screen where the two have the same shape). Touches go to the digitizer; one
- * beside the panel, where the shapes differ, enters it at its edge, and a finger coming in
- * over the rim of this screen is at the panel's edge (how iOS tells edge swipes such as
- * the one that goes Home). If iOS turns the panel off, a touch is the side button.
+ * (the whole screen where the two have the same shape), or as DisplaySettings sizes it.
+ * Touches go to the digitizer; one beside the panel, where the shapes differ, enters it at
+ * its edge (where the panel leaves room around it, only one within RIM_MM of it), and a
+ * finger coming in over the rim of this screen is at the panel's edge (how iOS tells edge
+ * swipes such as the one that goes Home). If iOS turns the panel off, a touch is the side
+ * button.
  *
  * While iOS is not there the panel shows the boot animation instead. It starts when iOS
  * has been missing for a moment (so not when the app comes back to a running system), plays
@@ -57,6 +59,15 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private static final float WATCH_FILL = 0.70f;
     static final float WATCH_CORNER = 0.2f;
     private volatile float pixelScale;  // this screen's pixels for one of the panel's
+    /**
+     * The panel's size in the room it has (DisplaySettings): the part of it the panel takes (1:
+     * as large as fits), or, `onePixel`, one of this screen's pixels for each of the panel's
+     * where they fit. `confined`: the panel need not reach the edges of this screen (windowed,
+     * or smaller than the room), and a finger that comes down well outside it is not iOS's.
+     * Main thread.
+     */
+    private float sizeFraction = 1f;
+    private boolean onePixel, confined;
     private Runnable onLayout;
     private final android.graphics.Path outline = new android.graphics.Path();  // guarded by lock
     /**
@@ -265,7 +276,22 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         }
     }
 
-    /** The panel's rectangle: as large as fits, in the middle. */
+    /**
+     * The panel's size in the room it has (DisplaySettings.sizeFraction, onePixel, confined),
+     * at once. Main thread.
+     */
+    void setSize(float fraction, boolean onePixel, boolean confined) {
+        if (fraction == sizeFraction && onePixel == this.onePixel && confined == this.confined) return;
+        sizeFraction = fraction;
+        this.onePixel = onePixel;
+        this.confined = confined;
+        if (getWidth() > 0 && getHeight() > 0) {
+            layoutScreen(getWidth(), getHeight());
+            draw();
+        }
+    }
+
+    /** The panel's rectangle: as large as fits (or as DisplaySettings makes it), in the middle. */
     private void layoutScreen(int width, int height) {
         float aspect = defaultAspect;
         int panelWidth = 0, panelHeight = 0;
@@ -294,7 +320,11 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             }
         }
         float w = Math.min(width, height * aspect), h;
-        if (watch) {
+        if (!watch && onePixel) {
+            if (panelWidth > 0 && panelWidth < w) w = panelWidth;
+        } else if (!watch) {
+            w *= sizeFraction;
+        } else {
             w *= WATCH_FILL;
             if (panelWidth == 0) panelWidth = Device.WATCH.panelWidth;
             // Whole pixels where there is room for two or more of them; a small window takes what fits.
@@ -698,13 +728,33 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
      * (the Home indicator's, the status bar's) on any phone's screen.
      */
     private float atRim(float py) {
-        android.util.DisplayMetrics m = getResources().getDisplayMetrics();
-        float dpi = m.ydpi >= 100 && m.ydpi <= 1000 ? m.ydpi : m.densityDpi;  // some report no ydpi
-        float band = RIM_MM / 25.4f * dpi;
+        float band = rimBand();
         synchronized (lock) {
             if (py >= screen.bottom - band) return screen.bottom;
             if (py <= screen.top + band) return screen.top;
             return py;
+        }
+    }
+
+    /** RIM_MM of this screen's glass, in its pixels. */
+    private float rimBand() {
+        android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+        float dpi = m.ydpi >= 100 && m.ydpi <= 1000 ? m.ydpi : m.densityDpi;  // some report no ydpi
+        return RIM_MM / 25.4f * dpi;
+    }
+
+    /**
+     * Whether a finger that comes down at (px, py) is iOS's: anywhere where the panel fills the
+     * room (one over the rim of this screen is at the panel's edge); where it does not
+     * (`confined`), on the panel or within RIM_MM of it, so a swipe in over its edge begins
+     * just outside it, and a touch elsewhere on this screen does nothing.
+     */
+    private boolean onPanel(float px, float py) {
+        if (!confined) return true;
+        float band = rimBand();
+        synchronized (lock) {
+            return px >= screen.left - band && px <= screen.right + band
+                    && py >= screen.top - band && py <= screen.bottom + band;
         }
     }
 
@@ -898,6 +948,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN: {
                 int i = e.getActionIndex();
+                if (!onPanel(e.getX(i), e.getY(i))) break;  // its moves and its end find no finger either
                 int f = fingerOf(e.getPointerId(i), true);
                 if (f >= 0) send(timeOf(e), f, PanelLink.DOWN, e.getX(i), atRim(e.getY(i)));
                 break;

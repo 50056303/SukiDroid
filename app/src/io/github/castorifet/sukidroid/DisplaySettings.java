@@ -19,7 +19,8 @@ import java.util.Locale;
  * (--display-scale: the device tree's display-scale, MobileGestalt's main-screen-scale, so
  * points are the pixels divided by it) and its refresh rate (--refresh). The default of each
  * is the firmware's own iPhone 14 (1170 x 2532 at 460 ppi, @3x) and this screen's fastest
- * rate. A watch keeps its own panel: these are the phone's alone.
+ * rate. A watch keeps its own panel: these are the phone's alone. How the panel is shown on
+ * this screen (windowed, its size there) is Android's alone, and applies at once.
  */
 final class DisplaySettings {
     private static final String PREFS = "display";
@@ -86,6 +87,53 @@ final class DisplaySettings {
 
     static void setScale(Context c, int scale) {
         prefs(c).edit().putInt("scale", scale).apply();
+    }
+
+    /**
+     * How the panel is shown on this screen, which applies at once (MainActivity, PanelView):
+     * on the whole of it, Android's bars hidden (the default), or windowed, between Android's
+     * status and navigation bars.
+     */
+    static boolean windowed(Context c) {
+        return Device.current(c).phone() && prefs(c).getBoolean("windowed", false);
+    }
+
+    static void setWindowed(Context c, boolean on) {
+        prefs(c).edit().putBoolean("windowed", on).apply();
+    }
+
+    /** The panel's size on this screen: as large as fits, or one of this screen's pixels for each of iOS's. */
+    static final int SIZE_FIT = 0, SIZE_PIXELS = -1;
+    /** The sizes offered: those two, and parts of the room the panel has, in percent. */
+    static final int[] SIZES = {SIZE_FIT, SIZE_PIXELS, 90, 75, 60, 50};
+    /** A size of the user's, in percent of the room. */
+    static final int MIN_SIZE = 20, MAX_SIZE = 100;
+
+    /** SIZE_FIT, SIZE_PIXELS or a percentage of the room. */
+    static int sizeChoice(Context c) {
+        return Device.current(c).phone() ? prefs(c).getInt("size", SIZE_FIT) : SIZE_FIT;
+    }
+
+    /** Takes a size: SIZE_FIT, SIZE_PIXELS or a percentage from MIN_SIZE to MAX_SIZE; false if not one. */
+    static boolean setSize(Context c, int size) {
+        if (size != SIZE_FIT && size != SIZE_PIXELS && (size < MIN_SIZE || size > MAX_SIZE)) return false;
+        prefs(c).edit().putInt("size", size == MAX_SIZE ? SIZE_FIT : size).apply();
+        return true;
+    }
+
+    /** The part of the room the panel takes (PanelView.setSize). */
+    static float sizeFraction(Context c) {
+        int s = sizeChoice(c);
+        return s > 0 ? s / 100f : 1f;
+    }
+
+    static boolean onePixel(Context c) {
+        return sizeChoice(c) == SIZE_PIXELS;
+    }
+
+    /** Whether the panel can leave room around it on this screen: windowed, or not as large as fits. */
+    static boolean confined(Context c) {
+        return windowed(c) || sizeChoice(c) != SIZE_FIT;
     }
 
     /** 0: this screen's fastest; else the cap, in hertz. */

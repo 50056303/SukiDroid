@@ -19,9 +19,10 @@
 
 > **SukiDroid is a fork of iDroid**, not the iDroid project, and is not made, tested or
 > endorsed by it. What it adds: a rootful [Procursus](https://github.com/ProcursusTeam/Procursus)
-> jailbreak, iOS display settings (resolution, UI scale, refresh rate), a switch for iOS's
-> Solarium UI, a pink theme and Traditional Chinese. Its app is `io.github.castorifet.sukidroid`,
-> so it installs beside iDroid, not over it. Below, "iDroid" is the project it is based on;
+> jailbreak, iOS display settings (resolution, UI scale, refresh rate, full screen or windowed
+> at a size of your choice), a switch for iOS's Solarium UI, a pink theme and Traditional
+> Chinese. Its app is `io.github.castorifet.sukidroid`, so it installs beside iDroid, not over
+> it. Below, "iDroid" is the project it is based on;
 > report SukiDroid's own problems [here](https://github.com/castorifet/SukiDroid/issues), not upstream.
 
 ---
@@ -69,7 +70,9 @@ emulation and no hypervisor: a small program, `ikernel`, stands in for Apple's X
   root (`apt`, `dpkg`, OpenSSH, `sudo`) and installs Sileo or Zebra at the next boot. It can
   be removed again, leaving the firmware's own files as they were.
 - **Your screen, your look.** Settings → **Display** picks the resolution iOS draws at
-  (native, Android's screen, or a few iPhone sizes), the UI scale and the refresh rate;
+  (native, Android's screen, or a few iPhone sizes), the UI scale and the refresh rate, and
+  how iOS shows on your screen: full screen, or windowed between Android's bars, as large as
+  fits, at actual pixels or at a part of the room;
   **Solarium** switches iOS's new UI off for the classic one; **Look** has a pink theme
   (the default) and the classic dark one for the app's own screens.
 

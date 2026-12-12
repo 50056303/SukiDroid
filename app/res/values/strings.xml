@@ -190,6 +190,19 @@
     <string name="restart_now">Restart iOS now</string>
     <string name="restart_later">Later</string>
 
+    <string name="display_mode">On this screen</string>
+    <string name="display_fullscreen">Full screen</string>
+    <string name="display_fullscreen_detail">Android\'s bars hidden: iOS has the whole screen</string>
+    <string name="display_windowed">Windowed</string>
+    <string name="display_windowed_detail">Android\'s status and navigation bars stay, iOS between them</string>
+    <string name="display_size">iOS\'s size on this screen</string>
+    <string name="display_size_fit">As large as fits</string>
+    <string name="display_size_fit_detail">All the room there is, in iOS\'s shape</string>
+    <string name="display_size_pixels">Actual pixels (1:1)</string>
+    <string name="display_size_pixels_detail">One pixel of this screen for each of iOS\'s, where they fit</string>
+    <string name="display_size_custom_detail">%1$d%% to %2$d%% of the room</string>
+    <string name="display_size_custom_message">iOS\'s size, in percent of the room it has: %1$d to %2$d.</string>
+    <string name="display_window_now">These two apply at once, without starting iOS again. A touch well outside a smaller iOS screen does not reach it; one up to 5 mm from its edge is a swipe in over the edge.</string>
     <string name="display_resolution">Resolution</string>
     <string name="display_native">iPhone 14 (the firmware\'s)</string>
     <string name="display_match">This phone\'s screen</string>

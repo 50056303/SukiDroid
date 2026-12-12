@@ -16,7 +16,7 @@ import android.window.OnBackInvokedDispatcher;
 
 /**
  * The iPhone (or the Apple Watch: Device) that runs on this device: boots it (Kernel) and shows its screen, on the whole
- * of this one's, with its sound. The Android volume keys are the phone's volume keys; there
+ * of this one's (or windowed, between Android's bars, at the size DisplaySettings gives), with its sound. The Android volume keys are the phone's volume keys; there
  * is no side button (iOS is set not to lock: tools/fwprep/data.go).
  */
 public final class MainActivity extends Activity {
@@ -34,6 +34,8 @@ public final class MainActivity extends Activity {
     private float sentVolume = -1;   // what the phone last told iOS
     private volatile long guestAt;   // when iOS's last came
     private PanelView panel;
+    /** Windowed (DisplaySettings), as the settings were when this activity last came forward. */
+    private boolean windowed;
     private HomeReady homeReady;
     private boolean watch;
     private Thread bootWatch;  // the boot's end, if this app process started it (watchBoot)
@@ -50,7 +52,7 @@ public final class MainActivity extends Activity {
     }
 
     private final Runnable reapplyImmersive = () -> {
-        if (!hasWindowFocus() || isFinishing() || isInMultiWindowMode()) return;
+        if (windowed || !hasWindowFocus() || isFinishing() || isInMultiWindowMode()) return;
         if (Build.VERSION.SDK_INT >= 30 && !shouldRehideSystemBarsApi30()) return;
         applyImmersiveMode();
     };
@@ -80,7 +82,7 @@ public final class MainActivity extends Activity {
         if (!watch) homeReady = new HomeReady(this, panel);
         if (watch) setContentView(withWatchCase(panel)); else setContentView(panel);
         if (Build.VERSION.SDK_INT >= 30) installImmersiveInsetsListener();
-        applyImmersiveMode();
+        followDisplaySettings();
         if (Build.VERSION.SDK_INT >= 34) followBackGestures();
         else if (Build.VERSION.SDK_INT >= 33) takeBack();
         if (savedInstanceState == null) Installer.handle(this, getIntent());  // IPA files (InstallActivity)
@@ -226,7 +228,7 @@ public final class MainActivity extends Activity {
     private void installImmersiveInsetsListener() {
         View decor = getWindow().getDecorView();
         decor.setOnApplyWindowInsetsListener((v, insets) -> {
-            if (hasWindowFocus() && !isInMultiWindowMode()
+            if (!windowed && hasWindowFocus() && !isInMultiWindowMode()
                     && (insets.isVisible(WindowInsets.Type.statusBars())
                         || insets.isVisible(WindowInsets.Type.navigationBars()))
                     && !insets.isVisible(WindowInsets.Type.ime())) {
@@ -249,21 +251,65 @@ public final class MainActivity extends Activity {
                 || insets.isVisible(WindowInsets.Type.navigationBars());
     }
 
-    /** Sticky immersive fullscreen: edge swipes reveal transient bars instead of exiting immediately. */
+    /**
+     * How the panel is shown on this screen and its size there (DisplaySettings), as the settings
+     * are now: on coming forward, so a change made in them applies on the way back.
+     */
+    private void followDisplaySettings() {
+        windowed = DisplaySettings.windowed(this);
+        panel.setSize(DisplaySettings.sizeFraction(this), DisplaySettings.onePixel(this),
+                DisplaySettings.confined(this));
+        applyImmersiveMode();
+    }
+
+    /**
+     * Sticky immersive fullscreen: edge swipes reveal transient bars instead of exiting
+     * immediately. Windowed: Android's bars stay, and the panel is laid out between them.
+     */
     private void applyImmersiveMode() {
         if (isFinishing()) return;
         View decor = getWindow().peekDecorView();
         if (decor != null) decor.removeCallbacks(reapplyImmersive);
+        if (windowed) {
+            showSystemBars();
+            return;
+        }
+        // The theme's fullscreen flag, which a windowed panel takes away.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
         if (Build.VERSION.SDK_INT >= 30) applyImmersiveApi30();
         else applyImmersiveLegacy();
     }
 
     @android.annotation.TargetApi(30)
     private void applyImmersiveApi30() {
+        getWindow().setDecorFitsSystemWindows(false);
         WindowInsetsController c = getWindow().getInsetsController();
         if (c == null) return;
         c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         c.hide(WindowInsets.Type.systemBars());
+    }
+
+    /**
+     * Windowed: Android's status and navigation bars shown, black with light icons as the room
+     * around the panel is, and the panel's view laid out between them (the decor fits the
+     * system's windows), so the panel takes the room they leave.
+     */
+    @SuppressWarnings("deprecation")
+    private void showSystemBars() {
+        android.view.Window w = getWindow();
+        w.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        w.setStatusBarColor(android.graphics.Color.BLACK);
+        w.setNavigationBarColor(android.graphics.Color.BLACK);
+        if (Build.VERSION.SDK_INT >= 30) {
+            w.setDecorFitsSystemWindows(true);
+            WindowInsetsController c = w.getInsetsController();
+            if (c == null) return;
+            c.show(WindowInsets.Type.systemBars());
+            c.setSystemBarsAppearance(0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+        } else {
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+        }
     }
 
     @SuppressWarnings("deprecation")
@@ -280,7 +326,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        applyImmersiveMode();
+        followDisplaySettings();
     }
 
     @Override

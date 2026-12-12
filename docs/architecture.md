@@ -186,6 +186,11 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   MobileGestalt and `IOMobileFramebuffer` see it, and the cached MobileGestalt answers are
   dropped when it changes), the UI scale as `--display-scale` (the registry's
   `display-scale`), and the refresh rate as `--refresh`; the GPU host's `--mode` follows.
+  How the panel shows on this screen is Android's alone and applies at once: full screen
+  (immersive) or windowed (`MainActivity` shows Android's bars and fits the panel's view
+  between them), and its size there (`PanelView.setSize`: as large as fits, one screen pixel
+  for each of iOS's, or a percentage of the room); a finger that comes down well outside a
+  panel that leaves room around it is not iOS's.
   *Solarium* (`FeatureFlags.java`) and *Jailbreak* (`Jailbreak.java`, which downloads the
   bootstrap and runs `fwprep jailbreak` with iOS shut down) are described under fwprep above.
   *Look* (`Palette.java`) themes the app's own screens: pink by default, or the classic dark.
