@@ -68,6 +68,12 @@ const Entry kEntries[] = {
     {"kern.argmax", {1, 8}, [] { return i32(1048576); }},
     {"kern.securelevel", {1, 9}, [] { return i32(0); }},
     {"kern.hostname", {1, 10}, [] { return str(identity::get().hostname); }},
+    // sysconf(_SC_NGROUPS_MAX) and its kin read these; -1 for NGROUPS_MAX made apt's
+    // new gid_t[ngroups_max] throw std::bad_alloc once it had a sandbox user (_apt).
+    {"kern.posix1version", {1, 17}, [] { return i32(200112); }},
+    {"kern.ngroups", {1, 18}, [] { return i32(16); }},
+    {"kern.job_control", {1, 19}, [] { return i32(1); }},
+    {"kern.saved_ids", {1, 20}, [] { return i32(1); }},
     {"kern.boottime", {1, 21}, [] { return Value{T::kOpaque, nullptr, 0, &g_boottime, 16}; }},
     {"kern.waketime", {0}, [] { return Value{T::kOpaque, nullptr, 0, &kZeroTimeval, 16}; }},
     {"kern.maxfilesperproc", {1, 29}, [] { return i32(10240); }},

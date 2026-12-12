@@ -19,7 +19,8 @@
 //  - a script (#!) runs through its interpreter with XNU's arguments, by posix_spawn and by
 //    execve, and a file that is neither a Mach-O nor a script is ENOEXEC (apt runs apt-key, a
 //    shell script);
-//  - utimes and futimes read a struct timeval's 32-bit tv_usec, not the padding after it.
+//  - utimes and futimes read a struct timeval's 32-bit tv_usec, not the padding after it;
+//  - sysconf(_SC_NGROUPS_MAX) is XNU's 16, not -1 (apt sizes new gid_t[] with it).
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <errno.h>
@@ -773,6 +774,16 @@ int main(int argc, char** argv) {
     bad += !ok;
     if (fd >= 0) close(fd);
     unlink(path);
+  }
+
+  // sysconf's POSIX limits from kern.*: apt's sandbox check does new gid_t[ngroups_max].
+  {
+    long ngroups = sysconf(_SC_NGROUPS_MAX), saved = sysconf(_SC_SAVED_IDS), job = sysconf(_SC_JOB_CONTROL);
+    gid_t groups[16];
+    int n = ngroups > 0 && ngroups <= 16 ? getgroups((int)ngroups, groups) : -1;
+    int ok = ngroups == 16 && saved > 0 && job > 0 && n >= 1;
+    printf("sysconf NGROUPS_MAX=%ld SAVED_IDS=%ld JOB_CONTROL=%ld getgroups=%d -> %s\n", ngroups, saved, job, n, ok ? "ok" : "FAIL");
+    bad += !ok;
   }
 
   printf(bad ? "FAILED\n" : "done\n");

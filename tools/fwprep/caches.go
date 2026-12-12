@@ -30,7 +30,11 @@ var dataCaches = []dataCache{
 	//	g1: IORegistryEntryPropertyKeys. Before it iOS 26's MobileGestalt found no property of
 	//	    /chosen, and the cache said the fuse state was all 0: no hactivation, Unactivated,
 	//	    and SpringBoard starting at Setup (a bricked device), the boot on the Apple logo.
-	{"MobileGestalt's cache", "gestalt-cache.version", "g1\n", true, []string{gestaltCache}},
+	//	g2: an iPhone's panel takes that iPhone's artwork-device-subtype (ikernel's
+	//	    panel_artwork). A cache made before it kept the firmware's ArtworkTraits, whose
+	//	    corners and notch no status bar of iOS 26 has for the panel: the red rdar:45025538
+	//	    bar, though a fresh boot showed the right one.
+	{"MobileGestalt's cache", "gestalt-cache.version", "g2\n", true, []string{gestaltCache}},
 	// lsd's database: every app's registration, with whether MobileInstallation found an
 	// architecture of its executable that this machine runs (MIExecutableBundle
 	// compatibilityState).
