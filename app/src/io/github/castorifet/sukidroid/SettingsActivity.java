@@ -34,7 +34,7 @@ import java.io.InputStream;
 public final class SettingsActivity extends Activity {
     private enum Page { MAIN, DISPLAY, JAILBREAK, LOG, ABOUT, LICENSES, TEXT }
 
-    /** The colours (Palette): pink or the classic black. */
+    /** The colours (Palette): pink, pink in the dark, or the classic black. */
     private Palette pal;
     /** The project this app is a fork of (TRADEMARKS.md). */
     static final String UPSTREAM = "https://github.com/tiann/iDroid";
@@ -607,7 +607,11 @@ public final class SettingsActivity extends Activity {
     }
 
     private String themeName(Palette.Theme t) {
-        return getString(t == Palette.Theme.PINK ? R.string.theme_pink : R.string.theme_classic);
+        switch (t) {
+            case PINK_DARK: return getString(R.string.theme_pink_dark);
+            case CLASSIC: return getString(R.string.theme_classic);
+            default: return getString(R.string.theme_pink);
+        }
     }
 
     private void chooseTheme() {

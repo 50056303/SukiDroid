@@ -183,6 +183,7 @@
     <string name="settings_look">Look</string>
     <string name="settings_theme">Theme</string>
     <string name="theme_pink">Pink ♡</string>
+    <string name="theme_pink_dark">Pink, dark ♡</string>
     <string name="theme_classic">Classic black</string>
 
     <string name="restart_title">From iOS\'s next start</string>

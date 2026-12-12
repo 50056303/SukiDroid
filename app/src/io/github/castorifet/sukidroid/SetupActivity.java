@@ -38,7 +38,7 @@ import java.util.Locale;
 public final class SetupActivity extends Activity {
     private enum Step { WELCOME, DEVICE, GPU, BACKGROUND, FIRMWARE, FIRST_BOOT }
 
-    /** The colours (Palette): pink or the classic black. */
+    /** The colours (Palette): pink, pink in the dark, or the classic black. */
     private Palette pal;
 
     private Step step = Step.WELCOME;

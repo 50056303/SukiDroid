@@ -179,6 +179,7 @@
     <string name="settings_look">外觀</string>
     <string name="settings_theme">主題</string>
     <string name="theme_pink">粉紅色 ♡</string>
+    <string name="theme_pink_dark">粉紅色（深色）♡</string>
     <string name="theme_classic">經典黑色</string>
 
     <string name="restart_title">iOS 下次啟動時生效</string>

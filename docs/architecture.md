@@ -196,7 +196,8 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   panel that leaves room around it is not iOS's.
   *Solarium* (`FeatureFlags.java`) and *Jailbreak* (`Jailbreak.java`, which downloads the
   bootstrap and runs `fwprep jailbreak` with iOS shut down) are described under fwprep above.
-  *Look* (`Palette.java`) themes the app's own screens: pink by default, or the classic dark.
+  *Look* (`Palette.java`) themes the app's own screens: pink by default, pink in the dark, or
+  the classic dark.
 - **IPA installer (`InstallActivity.java`, `Installer.java`, `guest/installer/`).** Sharing
   or opening an `.ipa` with iDroid ("Install in iOS") unpacks the `.app` into an inbox in
   the root; the guest daemon `dev.idroid.installd` (`guest/installer/idroid-installd.m`)

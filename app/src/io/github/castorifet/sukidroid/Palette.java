@@ -11,12 +11,13 @@ import android.view.Window;
 
 /**
  * The colours of the app's own screens, the first-run guide (SetupActivity) and the
- * settings (SettingsActivity): pink, the default, light and soft, or the classic black.
+ * settings (SettingsActivity): pink, the default, light and soft; pink in the dark, its
+ * night-time twin (rose on a deep plum); or the classic black.
  * iOS's panel and the boot animation keep theirs. The settings choose; the activities take
  * the palette in onCreate, before their views (apply).
  */
 final class Palette {
-    enum Theme { PINK, CLASSIC }
+    enum Theme { PINK, PINK_DARK, CLASSIC }
 
     private static final String PREFS = "look", THEME = "theme";
 
@@ -33,6 +34,19 @@ final class Palette {
             0x33E8508A,  // a row's ripple
             0xFFFFE3EF,  // a code block's ground
             18, R.style.Pink);
+    static final Palette PINK_DARK_PALETTE = new Palette(false,
+            0xFF1E1219,  // background: a deep plum, near black
+            0xFF2D1B25,  // cards: plum
+            0xFFFCE7F0,  // text: blush
+            0xFFC99AB0,  // secondary text: mauve
+            0xFFFF7EB3,  // accent: a rose that shows on the dark
+            0xFF2A0F1C,  // on the accent
+            0xFFFFB35C,  // a warning: apricot
+            0xFFFF6B7D,  // an error: cherry
+            0xFF3D2733,  // lines between rows
+            0x33FF7EB3,  // a row's ripple
+            0xFF352230,  // a code block's ground
+            18, R.style.PinkDark);
     static final Palette CLASSIC_PALETTE = new Palette(false,
             0xFF000000, 0xFF1C1C1E, 0xFFF5F5F7, 0xFF8E8E93, 0xFF3DDC84, 0xFF000000,
             0xFFFFB340, 0xFFFF453A, 0xFF38383A, 0x33FFFFFF, 0xFF1C1C1E,
@@ -40,7 +54,7 @@ final class Palette {
 
     final boolean light;
     final int background, card, text, secondary, accent, onAccent, warning, error, line, ripple, code;
-    /** Cards' corners, in dp: rounder in pink. */
+    /** Cards' corners, in dp: rounder in the pinks. */
     final int corner;
     /** The activity's theme (res/values/themes.xml): its dialogs, switches and fields follow. */
     final int style;
@@ -80,7 +94,11 @@ final class Palette {
     }
 
     static Palette current(Context c) {
-        return theme(c) == Theme.CLASSIC ? CLASSIC_PALETTE : PINK_PALETTE;
+        switch (theme(c)) {
+            case PINK_DARK: return PINK_DARK_PALETTE;
+            case CLASSIC: return CLASSIC_PALETTE;
+            default: return PINK_PALETTE;
+        }
     }
 
     /**
