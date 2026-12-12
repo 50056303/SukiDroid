@@ -322,6 +322,12 @@ final class Gpu {
         // (DeepZoom, the corner detector), asserts, and is started again without end.
         if (!cameraProvider.isFile() || Device.current(c) == Device.PHONE_26)
             Collections.addAll(o, "--gpu-not", "cameracaptured");
+        // iOS 26.0 beta 1's default wallpaper renders into a two-plane YCbCr texture and builds
+        // a blur kernel, both of which the translator refuses; its render session then never
+        // ends, SpringBoard's startup waits on the lock screen's wallpaper, and the Apple logo
+        // stays. With no GPU it gives the wallpaper up at once, and the boot goes on.
+        if (Device.current(c) == Device.PHONE_26)
+            Collections.addAll(o, "--gpu-not", "MercuryPosterExtension");
         Collections.addAll(o, "--guest-env", "CA_DISABLE_PRECOMPILED_PIPELINES=1",
                 "--guest-env", "CA_DISABLE_COMPRESSED_CG_IMAGES=1",
                 "--guest-env", "RB_DISABLE_GPU=1",
