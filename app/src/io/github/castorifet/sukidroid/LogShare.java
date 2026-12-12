@@ -6,6 +6,9 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -13,8 +16,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -25,6 +30,10 @@ import java.util.zip.ZipOutputStream;
  * app (SettingsActivity.device), what files/ holds, ikernel's log and those of the GPU's host
  * and the firmware's preparation, the debugging files beside them, this app's logcat and iOS's
  * crash reports. A log is its last LOG_TAIL bytes: ikernel's grows for as long as iOS runs.
+ *
+ * Where iOS runs and has not said its Home Screen is up (a boot that stays on the Apple logo,
+ * which leaves no crash to read), first what each of its processes is doing (stuck): a table
+ * of them, and in ikernel's log where every thread of the ones a boot waits on stands.
  */
 final class LogShare {
     private static final long LOG_TAIL = 16L << 20, LOGCAT_TAIL = 4L << 20, CRASH_TAIL = 1L << 20;
@@ -47,8 +56,10 @@ final class LogShare {
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
         File zip = new File(dir, "sukidroid-logs-" + stamp + ".zip");
         File home = Kernel.home(c);
+        String processes = stuck(c);  // before ikernel's log is read: its threads' lines go there
         try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(zip))) {
             text(out, "device.txt", "Collected " + new Date() + "\n\n" + SettingsActivity.device(c) + "\n" + listing(home));
+            if (processes != null) text(out, "processes.txt", processes);
             for (String name : LOGS) tail(out, name, new File(home, name), LOG_TAIL);
             for (String name : SETTINGS) tail(out, name, new File(home, name), LOG_TAIL);
             logcat(out);
@@ -71,6 +82,127 @@ final class LogShare {
         chooser.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,
                 new android.content.ComponentName[] {new android.content.ComponentName(a, InstallActivity.class)});
         a.startActivity(chooser);
+    }
+
+    /** The programs a boot that stays on the Apple logo waits in: their threads are logged. */
+    private static final String[] WAITED_ON = {"SpringBoard", "backboardd", "PosterBoard", "DataMigrator", "tccd", "profiled"};
+    /** A process that took this much of a processor over the sample is logged too (busy, not waiting). */
+    private static final int BUSY_PERCENT = 25;
+    private static final int MOST_LOGGED = 10;
+    private static final long SAMPLE_MS = 1000;
+
+    /** One of iOS's processes, as /proc/PID/stat has it. */
+    private static final class Guest {
+        final int pid;
+        String name = "?", state = "?";
+        long ticks;  // user and system, in clock ticks
+        int threads;
+        int percent = -1;  // of one processor over the sample
+
+        Guest(int pid) {
+            this.pid = pid;
+        }
+
+        /** Reads it again: false where it has ended. */
+        boolean read() {
+            String stat;
+            try {
+                stat = new String(java.nio.file.Files.readAllBytes(new File("/proc/" + pid + "/stat").toPath()), "UTF-8");
+            } catch (IOException | RuntimeException e) {
+                return false;
+            }
+            int open = stat.indexOf('('), close = stat.lastIndexOf(')');
+            if (open < 0 || close < open) return false;
+            name = stat.substring(open + 1, close);
+            String[] f = stat.substring(close + 2).trim().split(" +");  // from field 3, state
+            if (f.length < 18) return false;
+            state = f[0];
+            try {
+                ticks = Long.parseLong(f[11]) + Long.parseLong(f[12]);  // utime, stime (fields 14, 15)
+                threads = Integer.parseInt(f[17]);                     // num_threads (field 20)
+            } catch (NumberFormatException e) {
+                return false;
+            }
+            return true;
+        }
+    }
+
+    /**
+     * iOS's processes: this app's ikernel processes (Kernel.killAll's scan, which says why the
+     * owner is looked at first). Each is named for its guest program, cut at 15 characters.
+     */
+    private static List<Guest> guests() {
+        List<Guest> found = new ArrayList<>();
+        File[] entries = new File("/proc").listFiles();
+        if (entries == null) return found;
+        int uid = android.os.Process.myUid();
+        for (File e : entries) {
+            int pid;
+            try {
+                pid = Integer.parseInt(e.getName());
+                if (Os.stat(e.getPath()).st_uid != uid) continue;
+                if (!Os.readlink("/proc/" + pid + "/exe").endsWith("/libikernel.so")) continue;
+            } catch (NumberFormatException | ErrnoException x) {
+                continue;
+            }
+            Guest g = new Guest(pid);
+            if (g.read()) found.add(g);
+        }
+        return found;
+    }
+
+    /**
+     * Where a phone's iOS runs and its Home Screen is not up (HomeReady): its processes, how much
+     * of a processor each took over SAMPLE_MS, and their threads, as a table; and each thread of
+     * the ones WAITED_ON names and of busy ones logs, in ikernel's log, where its guest code
+     * stands (kernel/signals.h's kDumpSignal: "ikernel: thread ..." and its frames' return
+     * addresses, to look up in the shared cache). Null where there is nothing to say.
+     */
+    private static String stuck(Context c) {
+        if (!Device.current(c).phone() || HomeReady.isSince(c, 0)) return null;
+        List<Guest> guests = guests();
+        if (guests.isEmpty()) return null;
+        long began = android.os.SystemClock.uptimeMillis();
+        long[] before = new long[guests.size()];
+        for (int i = 0; i < guests.size(); i++) before[i] = guests.get(i).ticks;
+        sleep(SAMPLE_MS);
+        double hz = Os.sysconf(OsConstants._SC_CLK_TCK);
+        double seconds = (android.os.SystemClock.uptimeMillis() - began) / 1000.0;
+        List<Guest> logged = new ArrayList<>();
+        for (int i = 0; i < guests.size(); i++) {
+            Guest g = guests.get(i);
+            if (!g.read()) continue;
+            g.percent = (int) Math.round((g.ticks - before[i]) / hz / seconds * 100);
+            if (Arrays.asList(WAITED_ON).contains(g.name)) logged.add(0, g);
+            else if (g.percent >= BUSY_PERCENT) logged.add(g);
+        }
+        StringBuilder s = new StringBuilder("iOS's processes, the Home Screen not up (host pid, state, % of a processor over "
+                + SAMPLE_MS + " ms, processor seconds in all, threads, name):\n");
+        guests.sort((x, y) -> Long.compare(y.ticks, x.ticks));
+        for (Guest g : guests)
+            s.append(String.format(Locale.ROOT, "%7d %s %4s %8.1f %4d  %s%n", g.pid, g.state,
+                    g.percent < 0 ? "-" : g.percent + "%", g.ticks / hz, g.threads, g.name));
+        s.append("\nThreads logged in ikernel.log (\"ikernel: thread\"):");
+        int n = 0;
+        for (Guest g : logged) {
+            if (n++ == MOST_LOGGED) break;
+            try {
+                Os.kill(g.pid, OsConstants.SIGPWR);  // kDumpSignal (30): its threads one at a time, 20 ms apart
+            } catch (ErrnoException e) {
+                continue;
+            }
+            s.append(' ').append(g.name).append(" (").append(g.pid).append(')');
+            sleep(Math.min(5000, 300 + 30L * g.threads));  // so that one process's lines are not in another's
+        }
+        return s.append('\n').toString();
+    }
+
+    private static void sleep(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /**
