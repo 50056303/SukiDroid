@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/sukidroid-logo.svg" alt="SukiDroid" width="96" height="96">
+  <img src="assets/sukidroid-logo.png" alt="SukiDroid" width="128" height="128">
 </p>
 
 <h1 align="center">SukiDroid</h1>
@@ -175,7 +175,9 @@ system calls and MIG routines taken from the tables in Apple's open-source XNU;
 `gpu/bundle/compat/` declares a few calls and records as those sources give them, and names
 one class of the firmware's IOGPU framework, for the link.
 
-SukiDroid's cat (its icon and boot picture, `tools/gen_logo.py`) is this fork's own drawing.
+The picture of SukiDroid's icon and boot screen (`assets/sukidroid-art-source.jpg`, and what
+`tools/gen_art.py` makes of it) is not part of the code under the GPL; its rights stay with
+its artist. The cat's head of the themed icon (`tools/gen_logo.py`) is this fork's own drawing.
 The iDroid name and picture belong to the iDroid project and are not used for this app
 ([TRADEMARKS.md](TRADEMARKS.md)).
 

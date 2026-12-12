@@ -2,14 +2,20 @@
 
 package io.github.castorifet.sukidroid;
 
+import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Shader;
 
 /**
- * What the panel shows while iOS is not there yet: SukiDroid's cat. Its head pops up, its
- * ears prick up, it blinks, tilts its head and sends up a heart (its nose, a heart too, beats
- * once), and then it holds still as the app's icon (tools/gen_logo.py draws the same shapes).
+ * What the panel shows while iOS is not there yet: SukiDroid's picture (the app's icon,
+ * tools/gen_art.py) in a circle. It pops up, a pink ring draws itself around it, it tilts
+ * its head a little and sends up hearts, and then it holds still until iOS draws.
  *
  * The picture is a function of the time alone and is drawn in its own units: WIDTH wide,
  * its middle at x = 0, y grows downwards.
@@ -20,51 +26,44 @@ final class BootAnimation {
     /** The picture's width and how far it reaches above and below the origin. */
     static final float WIDTH = 210, TOP = -132, BOTTOM = 84;
 
-    private static final int WHITE = 0xFFFFF8FB, EAR = 0xFFFFA6C9, DARK = 0xFF4A2C3D, NOSE = 0xFFE8508A,
-            CHEEK = 0xFFFFC9DC, HEART = 0xFFFF7EB0;
+    private static final int RING = 0xFFFF8DB8, HEART = 0xFFFF7EB0, HEART_LIGHT = 0xFFFFB3CF;
 
     // The story, in seconds.
-    private static final float POP = 0.6f, FADE_IN = 0.35f;           // the head pops up
-    private static final float EARS = 0.45f, EARS_UP = 0.95f;         // the ears prick up
-    private static final float EARS_DOWN = 28;                        // degrees, before
-    private static final float[] BLINKS = {1.15f, 3.0f};
-    private static final float TILT = 1.3f, TILTED = 2.1f, TILT_BY = 8;   // a tilt of the head, and back
-    private static final float LOVE = 1.9f, LOVED = 3.2f;             // a heart floats up
-    private static final float BEAT = 0.4f;                           // the nose's beat, as it goes
+    private static final float POP = 0.6f, FADE_IN = 0.35f;           // the picture pops up
+    private static final float RING_FROM = 0.4f, RING_TO = 1.3f;      // the ring draws itself around it
+    private static final float TILT = 1.3f, TILTED = 2.1f, TILT_BY = 6;   // a tilt of the head, and back
+    private static final float LOVE = 1.9f, LOVED = 3.2f;             // hearts float up
 
-    // The shapes (tools/gen_logo.py): the head, the left ear and its pink inside (the right
-    // ones are these mirrored), the eyes with their sparkles, the cheeks, the nose (a heart)
-    // and the mouth.
-    private static final float EAR_PIVOT_X = -60, EAR_PIVOT_Y = -60;
-    private static final float EYE_X = 40, EYE_Y = 2, EYE_W = 11, EYE_H = 14;
-    private static final float SPARKLE_X = 4, SPARKLE_Y = -5, SPARKLE = 3.6f;
-    private static final float NOSE_Y = 28, NOSE_SIZE = 10;
-    private static final float CHEEK_X = 64, CHEEK_Y = 30, CHEEK_W = 13, CHEEK_H = 8;
-    private static final float MOUTH_WIDTH = 4;
-    // The heart that floats up: from where, to where, how large.
-    private static final float HEART_FROM = -70, HEART_TO = -175, HEART_SWAY = 10, HEART_SIZE = 24;
+    // The circle: its middle and radius, and the ring's width around it.
+    private static final float MIDDLE_Y = (TOP + BOTTOM) / 2, RADIUS = 100, RING_WIDTH = 7;
+    // The hearts, and how they rise.
+    private static final float[][] HEARTS = {  // x, delay (seconds), size, colour (0: HEART, 1: light)
+            {62, 0, 24, 0}, {-48, 0.25f, 16, 1}, {20, 0.45f, 12, 1},
+    };
+    private static final float HEART_FROM = MIDDLE_Y - RADIUS + 20, HEART_RISE = 110, HEART_SWAY = 10;  // from behind its top
 
+    private final Paint picture = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path head = new Path(), ear = new Path(), inner = new Path(), heart = new Path(), mouth = new Path();
+    private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path heart = new Path();
+    private final boolean drawn;  // the picture could be read
 
-    BootAnimation() {
-        head.moveTo(0, -72);
-        head.cubicTo(56, -72, 100, -40, 102, 6);
-        head.cubicTo(104, 52, 60, 84, 0, 84);
-        head.cubicTo(-60, 84, -104, 52, -102, 6);
-        head.cubicTo(-100, -40, -56, -72, 0, -72);
-        head.close();
-        ear.moveTo(-98, -10);
-        ear.lineTo(-90, -112);
-        ear.cubicTo(-89, -128, -78, -132, -68, -122);
-        ear.lineTo(-24, -66);
-        ear.close();
-        inner.moveTo(-82, -44);
-        inner.lineTo(-78, -98);
-        inner.cubicTo(-77, -108, -70, -110, -64, -104);
-        inner.lineTo(-40, -72);
-        inner.close();
+    BootAnimation(Resources res) {
+        Bitmap art = BitmapFactory.decodeResource(res, R.drawable.sukidroid_art);
+        drawn = art != null;
+        if (drawn) {
+            // The square picture over the circle's square: the shader is in the picture's units.
+            BitmapShader shader = new BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            Matrix m = new Matrix();
+            m.setScale(2 * RADIUS / art.getWidth(), 2 * RADIUS / art.getHeight());
+            m.postTranslate(-RADIUS, MIDDLE_Y - RADIUS);
+            shader.setLocalMatrix(m);
+            picture.setShader(shader);
+        }
+        ring.setStyle(Paint.Style.STROKE);
+        ring.setStrokeCap(Paint.Cap.ROUND);
+        ring.setStrokeWidth(RING_WIDTH);
+        ring.setColor(RING);
         // A heart two units wide around its middle, clockwise from the dip at the top.
         heart.moveTo(0, -0.3f);
         heart.cubicTo(-0.1f, -0.75f, -0.95f, -0.85f, -0.95f, -0.2f);
@@ -72,16 +71,6 @@ final class BootAnimation {
         heart.cubicTo(0.4f, 0.5f, 0.95f, 0.25f, 0.95f, -0.2f);
         heart.cubicTo(0.95f, -0.85f, 0.1f, -0.75f, 0, -0.3f);
         heart.close();
-        mouth.moveTo(0, 36);
-        mouth.lineTo(0, 43);
-        mouth.moveTo(-15, 42);
-        mouth.cubicTo(-12, 51, -3, 52, 0, 43);
-        mouth.cubicTo(3, 52, 12, 51, 15, 42);
-        stroke.setStyle(Paint.Style.STROKE);
-        stroke.setStrokeCap(Paint.Cap.ROUND);
-        stroke.setStrokeJoin(Paint.Join.ROUND);
-        stroke.setStrokeWidth(MOUTH_WIDTH);
-        stroke.setColor(DARK);
     }
 
     /** Draws the picture at `t` seconds, its origin at (cx, cy), `unit` pixels to a unit. */
@@ -90,62 +79,36 @@ final class BootAnimation {
         c.translate(cx, cy);
         c.scale(unit, unit);
 
-        // The heart floats up behind the head and fades.
-        float love = seg(t, LOVE, LOVED);
-        if (love > 0 && love < 1) {
+        // The hearts float up behind the picture and fade.
+        for (float[] h : HEARTS) {
+            float from = LOVE + h[1], love = seg(t, from, LOVED);
+            if (love <= 0 || love >= 1) continue;
             float alpha = smooth(seg(love, 0, 0.12f)) * (1 - smooth(seg(love, 0.55f, 1)));
-            float size = HEART_SIZE * lerp(0.4f, 1, backOut(seg(t, LOVE, LOVE + 0.45f)));
-            drawHeart(c, HEART_SWAY * sin(TAU * 0.75f * love), lerp(HEART_FROM, HEART_TO, cubicOut(love)), size,
-                    HEART, alpha);
+            float size = h[2] * lerp(0.4f, 1, backOut(seg(t, from, from + 0.45f)));
+            drawHeart(c, h[0] + HEART_SWAY * sin(TAU * 0.75f * love + h[1] * 4),
+                    HEART_FROM - HEART_RISE * cubicOut(love), size, h[3] == 0 ? HEART : HEART_LIGHT, alpha);
         }
 
-        // The whole cat: it pops up from below, on its chin, and tilts its head there. It fades
-        // in as one picture (a layer), so that its parts do not show through each other.
+        // The picture pops up from below and tilts there. It fades in as one picture (a
+        // layer), the ring with it.
         int alpha = (int) (255 * smooth(seg(t, 0, FADE_IN)));
         float pop = lerp(0.5f, 1, backOut(seg(t, 0, POP)));
         int saved = alpha < 255 ? c.saveLayerAlpha(-WIDTH, TOP - 40, WIDTH, BOTTOM + 20, alpha) : c.save();
         c.scale(pop, pop, 0, BOTTOM);
         c.rotate(TILT_BY * sin(TAU / 2 * smooth(seg(t, TILT, TILTED))), 0, BOTTOM);
-
-        float ears = EARS_DOWN * (1 - backOut(seg(t, EARS, EARS_UP)));
-        for (int side = -1; side <= 1; side += 2) {
-            c.save();
-            c.scale(-side, 1);  // the paths are the left ear's: the left is drawn as it is, the right mirrored
-            c.rotate(-ears, EAR_PIVOT_X, EAR_PIVOT_Y);
-            paint(c, ear, WHITE);
-            paint(c, inner, EAR);
-            c.restore();
+        if (drawn) {
+            c.drawCircle(0, MIDDLE_Y, RADIUS, picture);
+        } else {
+            fill.setColor(HEART_LIGHT);
+            c.drawCircle(0, MIDDLE_Y, RADIUS, fill);
         }
-        paint(c, head, WHITE);
-        fill.setColor(CHEEK);
-        for (int side = -1; side <= 1; side += 2)
-            c.drawOval(side * CHEEK_X - CHEEK_W, CHEEK_Y - CHEEK_H, side * CHEEK_X + CHEEK_W, CHEEK_Y + CHEEK_H, fill);
-
-        // The eyes shut for a blink, now and then.
-        float blink = Float.MAX_VALUE;
-        for (float at : BLINKS) blink = Math.min(blink, Math.abs(t - at));
-        float open = blink < 0.08f ? Math.max(0.08f, smooth(blink / 0.08f)) : 1;
-        for (int side = -1; side <= 1; side += 2) {
-            float x = side * EYE_X;
-            fill.setColor(DARK);
-            c.drawOval(x - EYE_W, EYE_Y - EYE_H * open, x + EYE_W, EYE_Y + EYE_H * open, fill);
-            if (open > 0.6f) {
-                fill.setColor(WHITE);
-                c.drawCircle(x + SPARKLE_X, EYE_Y + SPARKLE_Y * open, SPARKLE, fill);
-            }
+        float sweep = 360 * cubicOut(seg(t, RING_FROM, RING_TO));
+        if (sweep > 0) {
+            float r = RADIUS + RING_WIDTH / 2;
+            c.drawArc(-r, MIDDLE_Y - r, r, MIDDLE_Y + r, -90, sweep, false, ring);
         }
-
-        // The nose beats as the heart goes.
-        float beat = sin(TAU / 2 * seg(t, LOVE - BEAT / 3, LOVE + BEAT * 2 / 3));
-        drawHeart(c, 0, NOSE_Y, NOSE_SIZE * (1 + 0.3f * beat), NOSE, 1);
-        c.drawPath(mouth, stroke);
         c.restoreToCount(saved);
         c.restore();
-    }
-
-    private void paint(Canvas c, Path p, int color) {
-        fill.setColor(color);
-        c.drawPath(p, fill);
     }
 
     private void drawHeart(Canvas c, float x, float y, float size, int color, float opacity) {

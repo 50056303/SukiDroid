@@ -72,7 +72,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private static final float GESTURE_EXCLUSION_HEIGHT_DP = 200f;
     private static final float GESTURE_EXCLUSION_WIDTH_DP = 48f;
     private static final long SPLASH_AFTER_MS = 300, SPLASH_FADE_MS = 500;
-    /** How wide the cat is, of the panel. */
+    /** How wide the picture is, of the panel. */
     private static final float SPLASH_WIDTH = 0.22f;
     /** How long iOS may take to say it is ready, once there (the first boot of a Data volume takes minutes). */
     private static final long READY_AT_LATEST_MS = 120_000;
@@ -125,7 +125,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private final Object drawLock = new Object();  // one drawing at a time: the link's thread, the main one, a boot's
     private PanelLink link;
 
-    private final BootAnimation animation = new BootAnimation();
+    private final BootAnimation animation = new BootAnimation(getResources());
     private long downSince = SystemClock.uptimeMillis();  // guarded by lock; when iOS was last seen missing
     private long splashStart;          // guarded by lock; when the animation began, 0 while it is not shown
     private long splashFade;           // guarded by lock; when it began to fade into the picture, or 0

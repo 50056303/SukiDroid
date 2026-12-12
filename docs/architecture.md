@@ -175,11 +175,12 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   socket. The kernel checks the peer UID and waits up to two seconds for a valid initial report
   when the app configures the socket. IOKit reads one report per request and notifies clients
   with active registrations when the gauge changes.
-- **Boot screen & icon (`BootAnimation.java`, `tools/gen_logo.py`).** While iOS has no frame
-  yet, displays SukiDroid's cat: its head pops up, its ears prick up, it blinks, tilts its
-  head and sends up a heart, then it holds still as the icon until iOS draws. The same shapes
-  are in `tools/gen_logo.py`, which writes the launcher icon vectors and
-  `assets/sukidroid-logo.svg`.
+- **Boot screen & icon (`BootAnimation.java`, `tools/gen_art.py`, `tools/gen_logo.py`).**
+  While iOS has no frame yet, displays SukiDroid's picture in a circle: it pops up, a pink
+  ring draws itself around it, it tilts its head and sends up hearts, then it holds still
+  until iOS draws. `tools/gen_art.py` makes the launcher icon, the boot screen's square and
+  `assets/sukidroid-logo.png` out of `assets/sukidroid-art-source.jpg`; `tools/gen_logo.py`
+  draws the themed (one-colour) icon, a cat's head, and the settings shortcut's.
 - **iOS settings (`SettingsActivity.java`).** *Display* (`DisplaySettings.java`): the
   resolution iOS draws at goes to ikernel as `--panel WxH@PPI` (the identity's panel, so
   MobileGestalt and `IOMobileFramebuffer` see it, and the cached MobileGestalt answers are
