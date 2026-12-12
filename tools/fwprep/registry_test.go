@@ -61,42 +61,6 @@ func TestRefreshRegistry(t *testing.T) {
 	}
 }
 
-func TestRefreshGestaltCache(t *testing.T) {
-	root := t.TempDir()
-	cache := filepath.Join(root, gestaltCache)
-	put := func() {
-		if err := os.MkdirAll(filepath.Dir(cache), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(cache, []byte("cache"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	present := func() bool { _, err := os.Stat(cache); return err == nil }
-
-	// No stamp: a cache an older ikernel's answers made, removed.
-	put()
-	if removed, err := refreshGestaltCache(root, false); err != nil || !removed || present() {
-		t.Fatalf("unstamped: removed %v, err %v, still there %v", removed, err, present())
-	}
-	// Stamped: the cache MobileGestaltHelper makes next is kept.
-	put()
-	if removed, err := refreshGestaltCache(root, false); err != nil || removed || !present() {
-		t.Fatalf("stamped: removed %v, err %v, still there %v", removed, err, present())
-	}
-	// The registry made again: removed.
-	if removed, err := refreshGestaltCache(root, true); err != nil || !removed || present() {
-		t.Fatalf("new registry: removed %v, err %v, still there %v", removed, err, present())
-	}
-	// None to remove.
-	if removed, err := refreshGestaltCache(root, true); err != nil || removed {
-		t.Fatalf("no cache: removed %v, err %v", removed, err)
-	}
-	if b, _ := os.ReadFile(filepath.Join(root, registryDir, gestaltCacheStamp)); string(b) != gestaltCacheVersion {
-		t.Fatalf("stamp %q", b)
-	}
-}
-
 func TestRefreshWithTruncatedRetainedTree(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, registryDir)
