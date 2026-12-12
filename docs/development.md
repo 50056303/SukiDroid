@@ -26,8 +26,8 @@ Two locations on a device can hold the firmware, selected via `IDROID_TARGET`
 - **`shell` (default):** `/data/local/tmp/idroid`, run as `adb`'s shell user. Logs go to
   `/data/local/tmp/idroid/boot.log` and any `ikernel` option can be passed directly to
   `scripts/boot.sh`.
-- **`app`:** the Android app's own data directory (`/data/user/0/dev.idroid.panel/files`),
-  accessed as the app's user via `run-as dev.idroid.panel`.
+- **`app`:** the Android app's own data directory (`/data/user/0/io.github.castorifet.sukidroid/files`),
+  accessed as the app's user via `run-as io.github.castorifet.sukidroid`.
 
 - **`local`:** this machine, which must be arm64 Linux (5.13 or later; 5.10 where the
   processor has no PAuth), with no device and no `adb`. `ikernel` is a static binary that
@@ -76,7 +76,7 @@ IDROID_TARGET=local scripts/test-guest.sh
 
 - **View iOS log in the app:**
   ```sh
-  adb shell run-as dev.idroid.panel cat files/ikernel.log
+  adb shell run-as io.github.castorifet.sukidroid cat files/ikernel.log
   ```
 - **Pass `ikernel` flags to the app's next boot:** write one argument per line in
   `files/ikernel.args`.
@@ -100,6 +100,8 @@ Options accepted by `ikernel` (via `scripts/boot.sh [options]`, `scripts/run.sh`
 | `--scratch DIR` | Separate directory for this run's shared arena, allowing a guest run beside a booted system on the same root |
 | `--gpu SOCKET`, `--gpu-not PROG`, `--gpu-record FILE` | Hardware rendering ([gpu/README.md](../gpu/README.md)): GPU host socket; programs excluded from GPU; replay device answers from a record with no host |
 | `--refresh HZ` | Panel refresh rate (default `60`): caps Core Animation's display beat and requests that refresh rate from Android |
+| `--panel WxH[@PPI]` | The panel's size in pixels (and pixels an inch) over the root's (`identity.h`): what the framebuffer reports. The app passes the settings' resolution (`DisplaySettings.java`), and the GPU's host draws that size (`--mode`) |
+| `--display-scale N` | The UI scale (1–3) in place of the registry's `display-scale` (device tree `chosen`), MobileGestalt's `main-screen-scale`: points are the panel's pixels divided by it |
 
 ## Panel link & audio link (`tools/panel.py`)
 
@@ -115,7 +117,7 @@ adb forward tcp:27042 tcp:27042
 tools/panel.py swipe 0.5 0.995 0.5 0.3 shot home.png
 
 # When relocated in the app (keep local port 27042, forward to the recorded device port):
-PORT=$(adb shell run-as dev.idroid.panel cat files/panel.port)  # or files/watch/panel.port
+PORT=$(adb shell run-as io.github.castorifet.sukidroid cat files/panel.port)  # or files/watch/panel.port
 adb forward tcp:27042 tcp:$PORT
 tools/panel.py swipe 0.5 0.995 0.5 0.3 shot home.png
 ```

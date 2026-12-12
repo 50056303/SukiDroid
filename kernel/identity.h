@@ -21,8 +21,17 @@ struct Identity {
   uint32_t panel_width = 1170, panel_height = 2532, panel_ppi = 460;
 };
 
-// Read once a process, from the root set at start.
+// Read once a process, from the root set at start, with the panel the app asked for over
+// the root's (set_panel).
 const Identity& get();
+// The panel ikernel reports instead of the root's (--panel: the app's display settings),
+// in pixels and pixels an inch (0: the root's). Set before the first guest process: every
+// process is a fork of the first and keeps it.
+void set_panel(uint32_t width, uint32_t height, uint32_t ppi);
+// The UI scale the device tree's chosen node gives (--display-scale), which MobileGestalt
+// answers as main-screen-scale and every UIKit size follows; 0 where the registry's stands.
+void set_display_scale(uint32_t scale);
+uint32_t display_scale();
 // Whether the root is a phone's (the firmware iDroid was made for).
 bool phone();
 

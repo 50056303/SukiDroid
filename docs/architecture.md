@@ -64,6 +64,23 @@ preparation step, compiled both as `libfwprep.so` for the Android app and as a h
    files themselves live in the root directory).
 6. **Launchd jobs (`fwprep job`).** Registers iDroid's own guest daemons into the firmware's
    `launchd` job cache (`/System/Library/xpc/launchd.plist`).
+7. **Jailbreak (`fwprep jailbreak`, `tools/fwprep/jailbreak.go`).** Rootful: unpacks a
+   Procursus bootstrap (`.tar.zst`, `iphoneos-arm64/1700`) straight into the root, keeping any
+   file the firmware already has (as Procursus's own loaders do with `tar -k`), giving each
+   new file its owner and mode as ikernel's `user.idroid.*` attributes, and listing what it
+   made in `System/Library/Caches/idroid/jailbreak.files`. It writes
+   `/usr/libexec/idroid-jbinit`, which the job `dev.idroid.jailbreak` runs as root at every
+   boot: `prep_bootstrap.sh` once, the password of `mobile`/`root` and the package manager the
+   app queued in `/private/var/idroid/jailbreak` (through `apt`), then `uicache` where
+   `/Applications` changed (logged in `jbinit.log` there). Since launchd reads only its job
+   cache, the bootstrap's `/Library/LaunchDaemons` (sshd and others) go into it too, under
+   their own paths, each time the jobs are refreshed. `-remove` takes away what the manifest
+   lists and what `dpkg` installed since, leaving the firmware's files.
+8. **Feature flags (`fwprep featureflag`).** Sets a feature of
+   `/System/Library/FeatureFlags/Domain/DOMAIN.plist` (Settings' Solarium switch is
+   `-domain SwiftUI -feature Solarium -enabled false`), keeping the firmware's copy under
+   `System/Library/Caches/idroid/featureflags/` so `-enabled default` restores it. The root is
+   a writable directory, so nothing needs `mount -o rw /`.
 
 ### A second device: Apple Watch (experimental)
 
@@ -114,7 +131,7 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
 
 ## The Android app (`app/`)
 
-`app/` (package `dev.idroid.panel`, plain Java + JNI, built without Gradle via
+`app/` (package `io.github.castorifet.sukidroid`, plain Java + JNI, built without Gradle via
 `scripts/build-apk.sh`):
 
 - **Display & input (`PanelView.java`, `DisplayLink.java`, `PanelLink.java`).** Shows the
@@ -158,12 +175,20 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   socket. The kernel checks the peer UID and waits up to two seconds for a valid initial report
   when the app configures the socket. IOKit reads one report per request and notifies clients
   with active registrations when the gauge changes.
-- **Boot screen & icon (`BootAnimation.java`, `tools/gen_logo.py`).** While iOS has no frame
-  yet, displays the iDroid logo (an Android robot with an apple on its belly).
-  `BootAnimation.java` animates the robot tipping its head open and the apple hopping in,
-  currently disabled (`PanelView.ANIMATE`) so 60 FPS redraws do not compete for CPU during
-  iOS boot. `tools/gen_logo.py` generates the launcher icon vectors and
-  `assets/idroid-logo.svg`.
+- **Boot screen & icon (`BootAnimation.java`, `tools/gen_art.py`, `tools/gen_logo.py`).**
+  While iOS has no frame yet, displays SukiDroid's picture in a circle: it pops up, a pink
+  ring draws itself around it, it tilts its head and sends up hearts, then it holds still
+  until iOS draws. `tools/gen_art.py` makes the launcher icon, the boot screen's square and
+  `assets/sukidroid-logo.png` out of `assets/sukidroid-art-source.jpg`; `tools/gen_logo.py`
+  draws the themed (one-colour) icon, a cat's head, and the settings shortcut's.
+- **iOS settings (`SettingsActivity.java`).** *Display* (`DisplaySettings.java`): the
+  resolution iOS draws at goes to ikernel as `--panel WxH@PPI` (the identity's panel, so
+  MobileGestalt and `IOMobileFramebuffer` see it, and the cached MobileGestalt answers are
+  dropped when it changes), the UI scale as `--display-scale` (the registry's
+  `display-scale`), and the refresh rate as `--refresh`; the GPU host's `--mode` follows.
+  *Solarium* (`FeatureFlags.java`) and *Jailbreak* (`Jailbreak.java`, which downloads the
+  bootstrap and runs `fwprep jailbreak` with iOS shut down) are described under fwprep above.
+  *Look* (`Palette.java`) themes the app's own screens: pink by default, or the classic dark.
 - **IPA installer (`InstallActivity.java`, `Installer.java`, `guest/installer/`).** Sharing
   or opening an `.ipa` with iDroid ("Install in iOS") unpacks the `.app` into an inbox in
   the root; the guest daemon `dev.idroid.installd` (`guest/installer/idroid-installd.m`)
@@ -222,7 +247,7 @@ the app's network access:
 | `guest/dns/` | IPv4 DNS bridge daemon (`idroid-dns`) for `Network.framework` (`scripts/build-dns.sh`) |
 | `guest/installer/` | IPA installer daemon inside iOS (`scripts/build-installer.sh`) |
 | `gpu/` | hardware rendering: `gpu-host`, patches to `reims-vgpu` and `metal2vulkan`, Metal bundle compat stubs, device records, tests & perf scripts ([gpu/README.md](../gpu/README.md)) |
-| `app/` | the Android app (`dev.idroid.panel`, plain Java + JNI) |
+| `app/` | the Android app (`io.github.castorifet.sukidroid`, plain Java + JNI) |
 | `scripts/` | build, run, boot, demo, test, and symbolication scripts; `device.sh` defines `IDROID_TARGET` (`shell`, `app` or `local`) |
 | `tests/guest/` | self-checking test programs that run as iOS processes (built with the iOS SDK, `arm64e`) |
 | `tests/host/` | tests of `ikernel`'s own parts, run on the device |

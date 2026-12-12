@@ -23,6 +23,7 @@
 #include "signals.h"
 #include "threads.h"
 #include "ipc.h"
+#include "identity.h"
 #include "iokit.h"
 #include "shm.h"
 #include "proc.h"
@@ -42,7 +43,8 @@ namespace {
 void usage() {
   fprintf(stderr,
           "usage: ikernel --root DIR [--log trap,missing,load,vm,path] [-e KEY=VALUE]... "
-          "[--panel-port N] [--refresh HZ] [--gpu SOCKET | --gpu-record FILE] [--gpu-not PROGRAM]... "
+          "[--panel-port N] [--refresh HZ] [--panel WxH[@PPI]] [--display-scale N] "
+          "[--gpu SOCKET | --gpu-record FILE] [--gpu-not PROGRAM]... "
           "[--scratch DIR] [--battery-socket PATH] "
           "/guest/program [args...]\n");
   exit(2);
@@ -129,6 +131,19 @@ int main(int argc, char** argv) {
         snprintf(beat, sizeof beat, "CA_HEARTBEAT_RATE=%d", hz);
         proc::g_panel_env = beat;
       }
+    }
+    else if (!strcmp(argv[i], "--panel") && i + 1 < argc) {
+      // The panel the app's display settings ask for, in pixels (and pixels an inch), over
+      // the root's (identity.h): what the framebuffer reports and the window server draws.
+      unsigned w = 0, h = 0, ppi = 0;
+      if (sscanf(argv[++i], "%ux%u@%u", &w, &h, &ppi) >= 2 && w >= 160 && h >= 160 && w <= 8192 && h <= 8192 &&
+          ppi <= 2000)
+        identity::set_panel(w, h, ppi);
+    }
+    else if (!strcmp(argv[i], "--display-scale") && i + 1 < argc) {
+      // Points to pixels (1, 2 or 3): the UI's size on that panel (iokit.cpp, scale_display).
+      const int scale = atoi(argv[++i]);
+      if (scale >= 1 && scale <= 3) identity::set_display_scale(static_cast<uint32_t>(scale));
     }
     else if (!strcmp(argv[i], "--gpu-record") && i + 1 < argc) gpu_record = argv[++i];
     else if (!strcmp(argv[i], "--gpu") && i + 1 < argc) gpu_host = argv[++i];

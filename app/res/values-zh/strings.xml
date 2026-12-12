@@ -10,8 +10,8 @@
     <string name="back">上一步</string>
     <string name="retry">重新检测</string>
 
-    <string name="welcome_title">欢迎使用 iDroid</string>
-    <string name="welcome_body">iDroid 在这个 App 里运行 iPhone 的系统 iOS。\n\n第一次启动前，App 会检查这台设备，然后从 Apple 的服务器下载 iOS 固件（约 %1$s）并做准备。固件是 Apple 的软件，下载即表示你同意按 Apple 的许可协议使用它。\n\n这些只需要做一次，比较花时间。下载期间可以离开 App。</string>
+    <string name="welcome_title">欢迎使用 SukiDroid</string>
+    <string name="welcome_body">SukiDroid 在这个 App 里运行 iPhone 的系统 iOS。\n\n第一次启动前，App 会检查这台设备，然后从 Apple 的服务器下载 iOS 固件（约 %1$s）并做准备。固件是 Apple 的软件，下载即表示你同意按 Apple 的许可协议使用它。\n\n这些只需要做一次，比较花时间。下载期间可以离开 App。</string>
     <string name="welcome_start">开始</string>
 
     <string name="device_title">设备检查</string>
@@ -64,13 +64,13 @@
     <string name="phantom_adb_xiaomi">小米、红米、POCO 手机需先在开发者选项中打开<b>USB 调试（安全设置）</b>，否则最后一条命令会被拒绝。</string>
     <string name="phantom_adb_note">App 读不到 ADB 设置的限制。重启手机后设置可能失效；如果重启后 iOS 被结束，请再运行一次。</string>
     <string name="battery_item">电池优化</string>
-    <string name="battery_off">已对 iDroid 关闭</string>
+    <string name="battery_off">已对 SukiDroid 关闭</string>
     <string name="battery_on">开启中：Android 可能在后台结束下载或 iOS</string>
     <string name="battery_allow">允许后台运行</string>
-    <string name="vendor_hint">部分手机（小米、华为、OPPO、vivo 等）还需要在系统的应用设置中允许 iDroid 自启动和后台运行。</string>
+    <string name="vendor_hint">部分手机（小米、华为、OPPO、vivo 等）还需要在系统的应用设置中允许 SukiDroid 自启动和后台运行。</string>
 
     <string name="firmware_title">iOS 固件</string>
-    <string name="firmware_body">适用于 %3$s 的 %5$s %1$s（%2$s），来自 Apple 的服务器：只下载 iDroid 用到的部分，共 %4$s。</string>
+    <string name="firmware_body">适用于 %3$s 的 %5$s %1$s（%2$s），来自 Apple 的服务器：只下载 SukiDroid 用到的部分，共 %4$s。</string>
     <string name="firmware_installed">固件已安装。</string>
     <string name="firmware_metered">当前是计费网络（移动数据？），下载量为 %1$s。</string>
     <string name="firmware_download">下载</string>
@@ -100,7 +100,7 @@
     <string name="firmware_delete">删除下载</string>
 
     <string name="first_boot_title">首次启动</string>
-    <string name="first_boot_body">iOS 的首次启动会建立应用注册库和主屏幕，<b>大约需要一分钟</b>，以后启动会更快。\n\n• 保持 iDroid 在前台、屏幕常亮。不要从最近任务里划掉它：那会结束 iOS。\n• 最好接上充电器：处理器会满负荷工作。\n• 从左边缘滑动的 Android 返回手势就是 iOS 的返回；音量键就是 iPhone 的音量键。</string>
+    <string name="first_boot_body">iOS 的首次启动会建立应用注册库和主屏幕，<b>大约需要一分钟</b>，以后启动会更快。\n\n• 保持 SukiDroid 在前台、屏幕常亮。不要从最近任务里划掉它：那会结束 iOS。\n• 最好接上充电器：处理器会满负荷工作。\n• 从左边缘滑动的 Android 返回手势就是 iOS 的返回；音量键就是 iPhone 的音量键。</string>
     <string name="first_boot_start">启动 iOS</string>
     <string name="first_boot_no_firmware">固件还没有安装。</string>
 
@@ -110,12 +110,12 @@
 
     <string name="notification_channel">固件下载</string>
     <string name="notification_title">正在下载 iOS 固件</string>
-    <!-- 安装分享给 iDroid 或用它打开的 IPA 文件（InstallActivity、Installer）。 -->
+    <!-- 安装分享给 SukiDroid 或用它打开的 IPA 文件（InstallActivity、Installer）。 -->
     <string name="ipa_target">安装到 iOS</string>
     <string name="ipa_not_ipa">不是 IPA 文件：%1$s</string>
     <string name="ipa_not_zip">%1$s 不是 IPA 文件（不是 ZIP 压缩包）。</string>
     <string name="ipa_no_payload">%1$s 里没有 App（缺少 Payload 文件夹）。</string>
-    <string name="ipa_no_ios">请先在 iDroid 中完成 iOS 的设置。</string>
+    <string name="ipa_no_ios">请先在 SukiDroid 中完成 iOS 的设置。</string>
     <string name="ipa_no_space">存储空间不足：需要 %1$s，可用 %2$s。</string>
     <string name="ipa_phone_only">App 只能安装到 iPhone：请先在设置中切换到 iPhone。</string>
     <string name="ipa_read_failed">无法读取 %1$s。</string>
@@ -146,20 +146,19 @@
     <string name="logs_failed">收集日志失败：%1$s</string>
     <string name="settings_about">关于</string>
     <string name="settings_licenses">开源许可</string>
-    <string name="about_body">iDroid 在一个 Android App 里运行 iPhone 的系统 iOS，直接跑在这台设备的处理器上。</string>
-    <string name="about_site">网站</string>
+    <string name="about_body">SukiDroid 在一个 Android App 里运行 iPhone 的系统 iOS，直接跑在这台设备的处理器上。</string>
+    <string name="about_upstream">基于 iDroid</string>
     <string name="about_source">源代码</string>
     <string name="about_releases">所有版本</string>
-    <string name="about_firmware">iOS 固件是 Apple 的软件，从 Apple 的服务器下载，按 Apple 的许可协议使用；iDroid 本身不含任何固件。iDroid 与 Apple、Google 均无关联。</string>
-    <string name="about_trademark">iDroid 的名称和图标属于本项目：代码的许可证不授予对它们的任何权利（见源代码中的 TRADEMARKS.md）。</string>
-    <string name="licenses_body">iDroid 是自由软件：你可以按 GNU 通用公共许可证第 3 版或（由你选择）任何更新的版本分发和修改它。它不提供任何担保。</string>
+    <string name="about_firmware">iOS 固件是 Apple 的软件，从 Apple 的服务器下载，按 Apple 的许可协议使用；SukiDroid 本身不含任何固件。SukiDroid 与 Apple、Google 均无关联。</string>
+    <string name="about_trademark">SukiDroid 是 iDroid 的分支（fork）。iDroid 的名称和图标属于原项目，本 App 不使用它们；代码的许可证不授予对它们的任何权利（见源代码中的 TRADEMARKS.md）。</string>
+    <string name="licenses_body">SukiDroid 是自由软件：你可以按 GNU 通用公共许可证第 3 版或（由你选择）任何更新的版本分发和修改它。它不提供任何担保。</string>
     <string name="licenses_gpl">GNU 通用公共许可证</string>
     <string name="licenses_notices">各组件的许可声明</string>
     <string name="licenses_components">第三方组件</string>
-    <string name="licenses_robot">Android 机器人（Google）</string>
     <string name="licenses_missing">这个版本没有 %1$s。</string>
 
-    <string name="update_title">iDroid %1$s 已发布（当前 %2$s）</string>
+    <string name="update_title">SukiDroid %1$s 已发布（当前 %2$s）</string>
     <string name="update_no_notes">这个版本没有更新说明。</string>
     <string name="update_download">下载</string>
     <string name="update_later">稍后</string>
@@ -169,5 +168,88 @@
     <string name="update_latest">%1$s 已是最新版本</string>
     <string name="update_available">有新版本 %1$s</string>
     <string name="update_failed">检查失败：%1$s</string>
+
+    <!-- iOS 的屏幕、外观与越狱（SettingsActivity、DisplaySettings、FeatureFlags、Jailbreak）。 -->
+    <string name="settings_ios">iOS</string>
+    <string name="settings_display">显示</string>
+    <string name="settings_solarium">液态玻璃（Solarium）</string>
+    <string name="settings_solarium_on">开启：iOS 原本的设计</string>
+    <string name="settings_solarium_off">关闭：液态玻璃之前的旧界面，下次启动起生效</string>
+    <string name="settings_jailbreak">越狱</string>
+    <string name="settings_look">外观</string>
+    <string name="settings_theme">主题</string>
+    <string name="theme_pink">粉红色 ♡</string>
+    <string name="theme_classic">经典黑色</string>
+
+    <string name="restart_title">iOS 下次启动时生效</string>
+    <string name="restart_detail">iOS 会关机，再以新的设置重新启动。</string>
+    <string name="restart_now">立即重新启动 iOS</string>
+    <string name="restart_later">稍后</string>
+
+    <string name="display_resolution">分辨率</string>
+    <string name="display_native">iPhone 14（固件原生）</string>
+    <string name="display_match">这台手机的屏幕</string>
+    <string name="display_large">大（iPhone 14 Pro Max 的大小）</string>
+    <string name="display_mini">小（iPhone 13 mini 的大小）</string>
+    <string name="display_light">轻量（iPhone 11 的大小）：要画的像素较少</string>
+    <string name="display_custom">自定义…</string>
+    <string name="display_custom_detail">宽与高，以像素为单位</string>
+    <string name="display_custom_message">宽 × 高（像素，竖屏），各为 %1$d 到 %2$d。</string>
+    <string name="display_scale">界面缩放</string>
+    <string name="display_scale_auto">依分辨率</string>
+    <string name="display_scale_auto_detail">宽 1000 像素以上为 @3x，以下为 @2x</string>
+    <string name="display_scale_3">和 iPhone 上一样大</string>
+    <string name="display_scale_2">较小：屏幕上放得下更多东西</string>
+    <string name="display_refresh">刷新率</string>
+    <string name="display_refresh_auto">跟这个屏幕一样快</string>
+    <string name="display_refresh_auto_detail">%1$d Hz</string>
+    <string name="display_now">iOS 的屏幕是 %1$s，以 %2$s 排版。设置在 iOS 下次启动时生效。</string>
+    <string name="display_warning">固件原生以外的分辨率是实验功能：主画面和部分 App 的排版可能会怪怪的。如果 iOS 无法启动，请改回 iPhone 14。</string>
+
+    <string name="jailbreak_intro">用 Procursus 的 bootstrap 做 rootful 越狱：apt、dpkg、shell、OpenSSH 和 sudo 直接装进 /，就像 rootful 越狱工具在 iPhone 上做的一样。SukiDroid 的 iOS 放在这个 App 的文件夹里，本来就可以写入：不需要漏洞，也不用重新挂载（mount -o rw /）。</string>
+    <string name="jailbreak_status">状态</string>
+    <string name="jailbreak_state">越狱</string>
+    <string name="jailbreak_none">尚未越狱</string>
+    <string name="jailbreak_installed">%1$s 起已越狱</string>
+    <string name="jailbreak_pending">等待 iOS 下次启动：%1$s</string>
+    <string name="jailbreak_summary_on">已越狱（Procursus，rootful）</string>
+    <string name="jailbreak_summary_off">Rootful，使用 Procursus 的 bootstrap</string>
+    <string name="jailbreak_bootstrap">Bootstrap</string>
+    <string name="jailbreak_options">选项</string>
+    <string name="jailbreak_manager">软件包管理器</string>
+    <string name="jailbreak_manager_none">不安装（只用 apt）</string>
+    <string name="jailbreak_install">越狱</string>
+    <string name="jailbreak_install_detail">从 apt.procurs.us 下载约 21 MB</string>
+    <string name="jailbreak_install_title">要越狱 iOS 吗？</string>
+    <string name="jailbreak_install_message">iOS 会先关机，接着下载 Procursus 的 bootstrap 并解压到 iOS 的根目录。iOS 下次启动时会完成准备，并安装 %1$s（来自 Procursus 的软件源，需要网络）。固件原有的文件都不会被改动。\n\nmobile 与 root 的密码（sudo 和 SSH 用）：</string>
+    <string name="jailbreak_queue">安装 %1$s</string>
+    <string name="jailbreak_queue_detail">iOS 下次启动时用 apt 安装</string>
+    <string name="jailbreak_password">终端密码</string>
+    <string name="jailbreak_password_detail">mobile 与 root 的密码，iOS 下次启动时设置</string>
+    <string name="jailbreak_password_message">mobile 与 root 的新密码。</string>
+    <string name="jailbreak_log">越狱日志</string>
+    <string name="jailbreak_log_detail">iOS 启动时做了什么：准备、apt</string>
+    <string name="jailbreak_log_none">还没有日志：iOS 还没有在越狱状态下启动过。</string>
+    <string name="jailbreak_remove">移除越狱</string>
+    <string name="jailbreak_remove_detail">bootstrap 和之后安装的软件包</string>
+    <string name="jailbreak_remove_title">要移除越狱吗？</string>
+    <string name="jailbreak_remove_message">iOS 会先关机，然后删除 bootstrap 和之后安装的软件包所加入的文件。被软件包取代的固件文件不会回来：重新安装固件才能完全还原。</string>
+    <string name="jailbreak_step_start">开始…</string>
+    <string name="jailbreak_step_off">正在关闭 iOS…</string>
+    <string name="jailbreak_step_download">正在下载 bootstrap…</string>
+    <string name="jailbreak_step_unpack">正在解压到 iOS…</string>
+    <string name="jailbreak_step_remove">正在移除…</string>
+    <string name="jailbreak_done_title">越狱完成 ♡</string>
+    <string name="jailbreak_done">iOS 下次启动时会准备 bootstrap 并安装 %1$s。第一次启动会久一点，可以在越狱日志里看进度。</string>
+    <string name="jailbreak_queued_title">好了</string>
+    <string name="jailbreak_queued">会在 iOS 下次启动时完成。</string>
+    <string name="jailbreak_removed_title">越狱已移除</string>
+    <string name="jailbreak_removed">iOS 会像以前一样启动。</string>
+    <string name="jailbreak_failed_title">没有成功</string>
+    <string name="jailbreak_busy">越狱的步骤正在运行，请稍候。</string>
+    <string name="jailbreak_phone_only">只有 iPhone 的系统可以越狱。</string>
+    <string name="jailbreak_no_firmware">请先安装固件。</string>
+    <string name="jailbreak_ssh">SSH（实验性）：Procursus 的 sshd 在 2222 端口监听，可用 root 或 mobile 搭配终端密码登录。</string>
+    <string name="jailbreak_warning">实验功能。Procursus 的软件包是为真正的 iPhone（iOS 14 以后）编译的，不是每一个都能在 SukiDroid 上运行。软件包是其他人的软件，依各自的授权使用。</string>
 
 </resources>

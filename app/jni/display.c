@@ -312,7 +312,7 @@ static void* listen_main(void* arg) {
 }
 
 // The surface the layer lies on (null: none), from the panel's view.
-JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setSurface(JNIEnv* env, jclass cls, jobject surface) {
+JNIEXPORT void JNICALL Java_io_github_castorifet_sukidroid_DisplayLink_setSurface(JNIEnv* env, jclass cls, jobject surface) {
   if (g_vm == NULL) (*env)->GetJavaVM(env, &g_vm);
   if (g_display_link == NULL) g_display_link = (jclass)(*env)->NewGlobalRef(env, cls);
   if (g_on_frame_size == NULL) {
@@ -348,7 +348,7 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setSurface(JNIEnv* env,
 }
 
 // How many pictures a second the host sends at most.
-JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setFrameRate(JNIEnv* env, jclass cls, jfloat hz) {
+JNIEXPORT void JNICALL Java_io_github_castorifet_sukidroid_DisplayLink_setFrameRate(JNIEnv* env, jclass cls, jfloat hz) {
   (void)env;
   (void)cls;
   pthread_mutex_lock(&g_lock);
@@ -363,7 +363,7 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setFrameRate(JNIEnv* en
 }
 
 // The panel's rectangle on the surface, in its pixels, and whether the panel is on.
-JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setPanel(JNIEnv* env, jclass cls, jint left, jint top,
+JNIEXPORT void JNICALL Java_io_github_castorifet_sukidroid_DisplayLink_setPanel(JNIEnv* env, jclass cls, jint left, jint top,
                                                                    jint width, jint height, jboolean on) {
   (void)env;
   (void)cls;
@@ -385,7 +385,7 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setPanel(JNIEnv* env, j
 }
 
 // How much the layer shows, from 0 (hidden) to 1: the panel fades in over the boot animation.
-JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setAlpha(JNIEnv* env, jclass cls, jfloat alpha) {
+JNIEXPORT void JNICALL Java_io_github_castorifet_sukidroid_DisplayLink_setAlpha(JNIEnv* env, jclass cls, jfloat alpha) {
   (void)env;
   (void)cls;
   if (alpha < 0) alpha = 0;
@@ -404,7 +404,7 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setAlpha(JNIEnv* env, j
 }
 
 // How many frames the host has sent: the panel tells from them when iOS's screen moves.
-JNIEXPORT jlong JNICALL Java_dev_idroid_panel_DisplayLink_frameCount(JNIEnv* env, jclass cls) {
+JNIEXPORT jlong JNICALL Java_io_github_castorifet_sukidroid_DisplayLink_frameCount(JNIEnv* env, jclass cls) {
   (void)env;
   (void)cls;
   pthread_mutex_lock(&g_lock);
@@ -416,7 +416,7 @@ JNIEXPORT jlong JNICALL Java_dev_idroid_panel_DisplayLink_frameCount(JNIEnv* env
 // The size of the picture the host's frames carry, as the last one said it, in one read: width
 // in the high half, height in the low, and 0 where none has come. Under hardware rendering no
 // frame reaches PanelView's bitmap, so this is what its layout reads the panel's shape from.
-JNIEXPORT jlong JNICALL Java_dev_idroid_panel_DisplayLink_frameSizeNative(JNIEnv* env, jclass cls) {
+JNIEXPORT jlong JNICALL Java_io_github_castorifet_sukidroid_DisplayLink_frameSizeNative(JNIEnv* env, jclass cls) {
   (void)env;
   (void)cls;
   pthread_mutex_lock(&g_lock);

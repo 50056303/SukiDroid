@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#000000</color>
+    <color name="ic_launcher_background">#E8508A</color>
+    <!-- The pink palette's and the classic one's (Palette.java has the rest). -->
+    <color name="pink_background">#FFF0F6</color>
+    <color name="pink_accent">#E8508A</color>
+    <color name="pink_text">#4A2C3D</color>
+    <color name="classic_accent">#3DDC84</color>
 </resources>

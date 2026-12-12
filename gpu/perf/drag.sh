@@ -21,7 +21,7 @@ OUT=$GPU_OUT
 mkdir -p "$OUT"
 # The swipes go to whatever is in front: only when that is the panel (the phone's owner
 # may have opened something else meanwhile).
-if ! adb shell 'dumpsys activity activities | grep -a topResumedActivity' | grep -q 'dev.idroid.panel/'; then
+if ! adb shell 'dumpsys activity activities | grep -a topResumedActivity' | grep -q 'io.github.castorifet.sukidroid/'; then
   echo "drag.sh: the panel is not in front; nothing sent" >&2
   exit 1
 fi

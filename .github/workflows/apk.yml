@@ -29,6 +29,8 @@ permissions:
 
 jobs:
   build:
+    # iDroid's own builds; a fork builds with build.yml, under its own name (TRADEMARKS.md).
+    if: github.repository == 'tiann/iDroid'
     runs-on: xcode-27
     timeout-minutes: 120
     env:

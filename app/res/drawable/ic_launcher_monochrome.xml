@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Written by tools/gen_logo.py: the picture the boot animation ends on, in one colour. -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Written by tools/gen_logo.py: SukiDroid's cat, in one colour. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -7,12 +8,10 @@
     android:viewportHeight="108">
     <group
         android:translateX="54"
-        android:translateY="63.12"
+        android:translateY="59.76"
         android:scaleX="0.24"
         android:scaleY="0.24">
-        <path android:strokeColor="#F5F5F7" android:strokeWidth="8.4" android:strokeLineCap="round" android:pathData="M-40,-119L-56.4,-149.9M40,-119L56.4,-149.9" />
-        <path android:fillColor="#F5F5F7" android:fillType="evenOdd" android:pathData="M-84,-52A84,84 0 0 1 84,-52ZM-45.8,-90A8.8,8.8 0 1 0 -28.2,-90A8.8,8.8 0 1 0 -45.8,-90ZM28.2,-90A8.8,8.8 0 1 0 45.8,-90A8.8,8.8 0 1 0 28.2,-90Z" />
-        <path android:fillColor="#F5F5F7" android:pathData="M-116,-32A12,12 0 0 1 -92,-32L-92,28A12,12 0 0 1 -116,28ZM92,-32A12,12 0 0 1 116,-32L116,28A12,12 0 0 1 92,28Z" />
-        <path android:fillColor="#F5F5F7" android:fillType="evenOdd" android:pathData="M-84,-44L84,-44L84,40A34,34 0 0 1 50,74L-50,74A34,34 0 0 1 -84,40ZM0,-5.26C6.58,-5.26 10.34,-17.48 22.56,-17.48C37.6,-17.48 47,-2.44 47,17.3C47,39.86 33.84,67.12 18.8,67.12C12.22,67.12 6.58,63.36 0,63.36C-6.58,63.36 -12.22,67.12 -18.8,67.12C-30.35,67.12 -40.79,51.04 -45.02,33.36A17.86,17.86 0 0 0 -45.16,3.03C-41.73,-9.25 -33.69,-17.48 -22.56,-17.48C-10.34,-17.48 -6.58,-5.26 0,-5.26ZM-1.88,-2.44C-2.35,-15.6 -5.17,-24.06 -9.87,-29.7L-4.7,-32.99C0,-25 2.35,-15.6 2.35,-2.44ZM-0.47,-18.42C3.76,-27.82 15.04,-32.99 23.5,-31.11C20.21,-23.12 10.81,-15.6 -0.47,-18.42Z" />
+        <path android:fillColor="#FFF8FB" android:fillType="evenOdd" android:pathData="M-98,-10L-90,-112C-89,-128 -78,-132 -68,-122L-24,-66ZM98,-10L90,-112C89,-128 78,-132 68,-122L24,-66ZM-82,-44L-78,-98C-77,-108 -70,-110 -64,-104L-40,-72ZM82,-44L78,-98C77,-108 70,-110 64,-104L40,-72Z" />
+        <path android:fillColor="#FFF8FB" android:fillType="evenOdd" android:pathData="M0,-72C56,-72 100,-40 102,6C104,52 60,84 0,84C-60,84 -104,52 -102,6C-100,-40 -56,-72 0,-72ZM-51,2A11,14 0 1 0 -29,2A11,14 0 1 0 -51,2ZM29,2A11,14 0 1 0 51,2A11,14 0 1 0 29,2ZM0,25C-1,20.5 -9.5,19.5 -9.5,26C-9.5,30.5 -4,33 0,37C4,33 9.5,30.5 9.5,26C9.5,19.5 1,20.5 0,25Z" />
     </group>
 </vector>

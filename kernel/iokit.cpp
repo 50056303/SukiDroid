@@ -615,6 +615,22 @@ void add_haptics() {
   g_nodes.push_back(std::move(n));
 }
 
+// The UI scale the app's display settings ask for (--display-scale, identity.h) in place of
+// the registry's: iBoot's display-scale in the device tree's chosen node
+// (tools/fwprep/registry.go), which MobileGestalt answers as main-screen-scale.
+void scale_display() {
+  const uint32_t scale = identity::display_scale();
+  if (!scale) return;
+  for (auto& n : g_nodes) {
+    if (n.name != "chosen") continue;
+    for (auto& kv : n.props.dict)
+      if (kv.first == "display-scale" && kv.second.t == Value::kData) {
+        kv.second.s.assign(reinterpret_cast<const char*>(&scale), sizeof scale);
+        return;
+      }
+  }
+}
+
 // The disk's size is the phone's storage, where the files are: statfs answers that storage's
 // free space, and Settings takes the used space as the disk's size less that. The registry
 // is made ahead of time, maybe on another machine, so its size (128 GB) is replaced here.
@@ -653,6 +669,7 @@ void load() {
   Value root;
   if (!BinParser(buf.data(), buf.size()).parse(&root)) fatal("IOKit registry: bad file");
   add_node(root, -1);
+  scale_display();
   size_disk();
   add_virtual_services();
   for (size_t i = 0; i < g_nodes.size() && g_battery < 0; ++i)
