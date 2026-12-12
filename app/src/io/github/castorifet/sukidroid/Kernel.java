@@ -88,11 +88,12 @@ final class Kernel {
         // The settings' panel: its resolution, UI scale and refresh rate (DisplaySettings).
         cmd.addAll(DisplaySettings.kernelArgs(c));
         if (Device.current(c) == Device.PHONE_26) {
-            // A beta whose boot is still being made to work: what SpringBoard, backboardd and the
-            // wallpaper's PosterBoard and extension say (os_log) is in ikernel's log, for the
-            // logs a report shares (LogShare).
+            // A beta whose boot is still being made to work: what SpringBoard, backboardd, the
+            // wallpaper's PosterBoard and extension, and lockdownd (MobileGestalt's cache and
+            // whether DeviceIdentity hactivates) say (os_log) is in ikernel's log, for the logs
+            // a report shares (LogShare).
             cmd.add("--oslog");
-            cmd.add("SpringBoard,backboardd,PosterBoard,MercuryPosterExtension");
+            cmd.add("SpringBoard,backboardd,PosterBoard,MercuryPosterExtension,lockdownd");
         }
         if (override == null && port != PanelLink.PORT) {
             cmd.add("--panel-port");
