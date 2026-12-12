@@ -20,6 +20,7 @@
 
 namespace idroid::trap {
 Sys resolve4(const uint64_t* a);
+Sys interface_list(const uint64_t* a);
 namespace {
 
 namespace d = idroid::darwin;
@@ -397,6 +398,9 @@ Sys sysctl(Ctx&, const uint64_t* a) {
     return Sys::ok();
   }
   if (n == 1 && name[0] == kResolve4Oid) return resolve4(a);
+  // net.route.0.AF.iflist / iflist2.INDEX: getifaddrs(3)'s interfaces (bsd_net.cpp).
+  if (n == 6 && name[0] == 4 && name[1] == 17 && name[2] == 0 && (name[4] == 3 || name[4] == 6))
+    return interface_list(a);
   if (n == 1 && name[0] == kGradeOid) return grade_cputype(a);
   if (n == 1 && name[0] >= kDynBase && name[0] < kDynBase + g_ndyn) {
     Dyn& dv = g_dyn[name[0] - kDynBase];

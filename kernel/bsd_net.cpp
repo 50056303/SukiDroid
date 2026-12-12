@@ -800,6 +800,115 @@ void resolve4_linux_dns(const char* name, size_t name_len, uint8_t* out, size_t 
 
 void net_fd_closed(int fd) { set_inert_ctl(fd, false); }
 
+namespace {
+// The address this machine's default route leaves from, as a UDP connect picks it (no
+// packet is sent); 0 where there is none.
+in_addr_t default_source() {
+  int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+  if (fd < 0) return 0;
+  sockaddr_in dst{};
+  dst.sin_family = AF_INET;
+  dst.sin_port = htons(80);
+  dst.sin_addr.s_addr = htonl(0xc0000201);
+  sockaddr_in src{};
+  socklen_t len = sizeof src;
+  bool ok = connect(fd, reinterpret_cast<sockaddr*>(&dst), sizeof dst) == 0 &&
+            getsockname(fd, reinterpret_cast<sockaddr*>(&src), &len) == 0;
+  close(fd);
+  return ok ? src.sin_addr.s_addr : 0;
+}
+
+// Darwin's sockaddr_in, as a routing message carries it.
+void put_inet(std::vector<uint8_t>& out, in_addr_t addr) {
+  uint8_t sa[16]{16, 2};  // sin_len, AF_INET
+  memcpy(sa + 4, &addr, 4);
+  out.insert(out.end(), sa, sa + sizeof sa);
+}
+
+template <typename T>
+void put_at(std::vector<uint8_t>& out, size_t at, T v) { memcpy(out.data() + at, &v, sizeof v); }
+}  // namespace
+
+// sysctl net.route.0.AF.iflist(2).INDEX ({CTL_NET, PF_ROUTE, 0, AF, NET_RT_IFLIST or
+// NET_RT_IFLIST2, INDEX}): getifaddrs(3) reads the interfaces from it, and if_indextoname
+// and if_nametoindex from that. lo0 and en0 (kInterfaceIndex, the interface NECP gives
+// every path, with the address this machine's default route leaves from, which is what a
+// socket's getsockname answers): each an RTM_IFINFO(2) with its link-level address, then
+// an RTM_NEWADDR for its IPv4 address. Without it Network.framework found no name for en0
+// ("if_indextoname failed for interface index 4"), and QUIC no path for its flow.
+Sys interface_list(const uint64_t* a) {
+  const int* name = reinterpret_cast<const int*>(a[0]);
+  const int af = name[3], only = name[5];
+  const bool v2 = name[4] == 6;  // NET_RT_IFLIST2, else NET_RT_IFLIST
+  struct Iface {
+    const char* name;
+    uint32_t index, flags, mtu;
+    uint8_t type, alen;
+    in_addr_t addr, mask, brd;
+  };
+  const in_addr_t local = default_source();
+  const in_addr_t mask = htonl(0xffffff00);
+  const Iface ifaces[] = {
+      {"lo0", 1, 0x8049 /* UP|LOOPBACK|RUNNING|MULTICAST */, 16384, 0x18 /* IFT_LOOP */, 0,
+       htonl(0x7f000001), htonl(0xff000000), 0},
+      {"en0", kInterfaceIndex, 0x8863 /* UP|BROADCAST|RUNNING|SIMPLEX|MULTICAST */, 1500,
+       6 /* IFT_ETHER */, 6, local, mask, (local & mask) | ~mask},
+  };
+  std::vector<uint8_t> out;
+  for (const Iface& i : ifaces) {
+    if (only && static_cast<uint32_t>(only) != i.index) continue;
+    // if_msghdr2 (160 bytes, its if_data64 at 32) or if_msghdr (112, its if_data at 16).
+    const size_t start = out.size(), header = v2 ? 160 : 112, data = v2 ? 32 : 16;
+    out.resize(start + header);
+    put_at<uint8_t>(out, start + 2, 5);                   // RTM_VERSION
+    put_at<uint8_t>(out, start + 3, v2 ? 0x12 : 0x0e);    // RTM_IFINFO2, RTM_IFINFO
+    put_at<int32_t>(out, start + 4, 0x10);                // RTA_IFP
+    put_at<int32_t>(out, start + 8, static_cast<int32_t>(i.flags));
+    put_at<uint16_t>(out, start + 12, static_cast<uint16_t>(i.index));
+    put_at<uint8_t>(out, start + data, i.type);           // ifi_type
+    put_at<uint8_t>(out, start + data + 3, i.alen);       // ifi_addrlen
+    put_at<uint8_t>(out, start + data + 4, i.alen ? 14 : 0);  // ifi_hdrlen
+    put_at<uint32_t>(out, start + data + 8, i.mtu);       // ifi_mtu
+    // sockaddr_dl: its name, then (en0) a locally administered MAC.
+    uint8_t dl[20]{20, 18};  // sdl_len, AF_LINK
+    memcpy(dl + 2, &i.index, 2);
+    dl[4] = i.type;
+    dl[5] = static_cast<uint8_t>(strlen(i.name));
+    dl[6] = i.alen;
+    memcpy(dl + 8, i.name, dl[5]);
+    if (i.alen) {
+      const uint8_t mac[6] = {0x02, 0x69, 0x64, 0x72, 0x00, static_cast<uint8_t>(i.index)};
+      memcpy(dl + 8 + dl[5], mac, sizeof mac);
+    }
+    out.insert(out.end(), dl, dl + sizeof dl);
+    put_at<uint16_t>(out, start, static_cast<uint16_t>(out.size() - start));
+    if ((af && af != AF_INET) || !i.addr) continue;
+    // ifa_msghdr (20 bytes), then the netmask, the address and the broadcast address, in
+    // the order of their RTA_ bits.
+    const size_t at = out.size();
+    out.resize(at + 20);
+    put_at<uint8_t>(out, at + 2, 5);
+    put_at<uint8_t>(out, at + 3, 0x0c);  // RTM_NEWADDR
+    put_at<int32_t>(out, at + 4, i.brd ? 0x4 | 0x20 | 0x80 : 0x4 | 0x20);
+    put_at<uint16_t>(out, at + 12, static_cast<uint16_t>(i.index));
+    put_inet(out, i.mask);
+    put_inet(out, i.addr);
+    if (i.brd) put_inet(out, i.brd);
+    put_at<uint16_t>(out, at, static_cast<uint16_t>(out.size() - at));
+  }
+  if (!a[3]) return Sys::ok();
+  uint64_t cap;
+  memcpy(&cap, reinterpret_cast<void*>(a[3]), 8);
+  if (a[2]) {
+    if (cap < out.size()) return Sys::fail(d::ENOMEM_);
+    if (!vm::range_in_guest(a[2], out.size())) return Sys::fail(d::EFAULT_);
+    memcpy(reinterpret_cast<void*>(a[2]), out.data(), out.size());
+  }
+  uint64_t len = out.size();
+  memcpy(reinterpret_cast<void*>(a[3]), &len, 8);
+  return Sys::ok();
+}
+
 // The static NDK resolver cannot query this phone's DNS. Use Android's resolver
 // socket for AF_INET / SOCK_STREAM results, with the app's default network,
 // falling back to /etc/resolv.conf UDP DNS queries on standard Linux hosts.
