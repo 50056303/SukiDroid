@@ -596,8 +596,13 @@ Sys necp_action(const uint64_t* a) {
   if (a[3] && !vm::range_in_guest(a[2], a[3])) return Sys::fail(d::EFAULT_);
   if (size && !vm::range_in_guest(a[4], size)) return Sys::fail(d::EFAULT_);
   if (a[1] == 9) {  // COPY_INTERFACE
-    struct Interface {
-      char name[16];
+    // struct necp_interface_details: the name is IFXNAMSIZ (IFNAMSIZ + 8) long. With 16,
+    // every field after it was 8 bytes early and Network.framework took en0's functional
+    // type (3) for its index: a QUIC flow's packets came in on an interface no path had
+    // ("if_indextoname failed for interface index 3", "tried to change paths, but no
+    // alternatives were found") and its requests waited out their timeout.
+    struct __attribute__((packed)) Interface {
+      char name[24];
       uint32_t index, generation, type, delegate, flags, mtu;
     };
     if (a[3] != 4 || size < sizeof(Interface)) return Sys::fail(d::EINVAL_);
