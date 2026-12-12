@@ -139,8 +139,9 @@ final class GuestFiles {
 
     /**
      * Core Animation composites into an 8-bit framebuffer: a managed preference of the user,
-     * CAEnableDeepFramebuffer false, which `fwprep data` writes into a Data volume it makes, and
-     * this into one made before. Without it the firmware's display (extended colour) gets a
+     * CAEnableDeepFramebuffer false, which `fwprep data` writes into a Data volume it makes and
+     * `fwprep job` into one made before (with the rest of its managed globals), and this where
+     * neither has. Without it the firmware's display (extended colour) gets a
      * deep framebuffer, RGB10A8_2P_XR10 with its alpha in a plane of its own, whose pipelines
      * read that plane in place, which a GPU without VK_EXT_attachment_feedback_loop_layout
      * cannot (backboardd aborts), and whose 10-bit words the display shows as 8-bit ones.

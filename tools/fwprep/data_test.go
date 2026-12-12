@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -260,5 +261,48 @@ func TestPruneLaunchdCache(t *testing.T) {
 	os.Remove(filepath.Join(xpcDir, ".launchd.pruned"))
 	if err := pruneLaunchdCache(root); err != nil {
 		t.Fatalf("re-prune from .orig: %v", err)
+	}
+}
+
+// The managed global preferences get managedGlobals, keep their other keys, and are written
+// only where something was missing or differed.
+func TestEnsureManagedGlobals(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, managedGlobalsPath)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// As a Data volume made before HTTP/3 was turned off has it.
+	if err := writePlist(path, map[string]any{"CAEnableDeepFramebuffer": false, "AppleLanguages": []any{"zh-Hant-TW"}}); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := ensureManagedGlobals(root)
+	if err != nil || !changed {
+		t.Fatalf("first: %v %v", changed, err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prefs map[string]any
+	if _, err := plist.Unmarshal(b, &prefs); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(prefs["CFNetworkHTTP3Override"]) != "2" || prefs["CAEnableDeepFramebuffer"] != false {
+		t.Errorf("prefs = %v", prefs)
+	}
+	if langs, _ := prefs["AppleLanguages"].([]any); len(langs) != 1 || langs[0] != "zh-Hant-TW" {
+		t.Errorf("AppleLanguages = %v", prefs["AppleLanguages"])
+	}
+	if changed, err := ensureManagedGlobals(root); err != nil || changed {
+		t.Errorf("again: %v %v", changed, err)
+	}
+	// A root with none: made.
+	other := t.TempDir()
+	if changed, err := ensureManagedGlobals(other); err != nil || !changed {
+		t.Fatalf("none: %v %v", changed, err)
+	}
+	if _, err := os.Stat(filepath.Join(other, managedGlobalsPath)); err != nil {
+		t.Error(err)
 	}
 }

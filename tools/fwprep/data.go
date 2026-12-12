@@ -96,14 +96,7 @@ func prepareData(root, ikernel string, lockscreen bool) error {
 	} else if err := writePlist(filepath.Join(managed, "com.apple.springboard.plist"), map[string]any{"SBDontLockEver": true}); err != nil {
 		return err
 	}
-	// An 8-bit framebuffer (BGRA). The firmware's display has extended colour
-	// (HasExtendedColorDisplay), so without this Core Animation composites into a deep one,
-	// RGB10A8_2P_XR10 with its alpha in a plane of its own ('b3a8'; CADeviceUseCIF10): its
-	// pipelines read that plane in place (luma_boost_lph, fixed_frag_lph_c), which a GPU
-	// without VK_EXT_attachment_feedback_loop_layout cannot, and the display shows its 10-bit
-	// words as 8-bit ones. Also written by the app at every boot (GuestFiles.java), for a
-	// Data volume made before.
-	if err := writePlist(filepath.Join(managed, ".GlobalPreferences.plist"), map[string]any{"CAEnableDeepFramebuffer": false}); err != nil {
+	if _, err := ensureManagedGlobals(root); err != nil {
 		return err
 	}
 	if err := stageSystemApps(root); err != nil {
@@ -341,4 +334,55 @@ func dataCmd(args []string) error {
 		usage()
 	}
 	return prepareData(*root, *ikernel, *lockscreen)
+}
+
+// managedGlobalsPath is the user's managed global preferences: what a configuration profile
+// would leave, above every other domain CFPreferences searches.
+const managedGlobalsPath = "private/var/Managed Preferences/mobile/.GlobalPreferences.plist"
+
+// managedGlobals are the values ensureManagedGlobals keeps there.
+//
+// CAEnableDeepFramebuffer false: an 8-bit framebuffer (BGRA). The firmware's display has
+// extended colour (HasExtendedColorDisplay), so without this Core Animation composites into a
+// deep one, RGB10A8_2P_XR10 with its alpha in a plane of its own ('b3a8'; CADeviceUseCIF10):
+// its pipelines read that plane in place (luma_boost_lph, fixed_frag_lph_c), which a GPU
+// without VK_EXT_attachment_feedback_loop_layout cannot, and the display shows its 10-bit
+// words as 8-bit ones. The app writes it too where the file lacks it (GuestFiles.java).
+//
+// CFNetworkHTTP3Override 2: CFNetwork's HTTP/3 off. ikernel's QUIC gets through its
+// handshake and no further (no NECP flow registrations: kernel/bsd_net.cpp makes a UDP
+// connectx to 443 unreachable), and once a server's Alt-Svc said h3, CFNetwork tries QUIC
+// first and fails the request with it now and then (-1004, "Could not connect to the
+// server"; Sileo's downloads). With 2, measured in a booted system, every request goes over
+// h2 (1 forced h3; 4 left it as by default).
+var managedGlobals = map[string]any{"CAEnableDeepFramebuffer": false, "CFNetworkHTTP3Override": 2}
+
+// ensureManagedGlobals puts managedGlobals into the root's managed global preferences where
+// they are missing or differ, keeping the file's other keys. `fwprep data` and `fwprep job`
+// (before every boot) call it. Says whether it wrote the file.
+func ensureManagedGlobals(root string) (bool, error) {
+	path := filepath.Join(root, managedGlobalsPath)
+	prefs := map[string]any{}
+	if b, err := os.ReadFile(path); err == nil {
+		if _, err := plist.Unmarshal(b, &prefs); err != nil || prefs == nil {
+			prefs = map[string]any{}
+		}
+	} else if !os.IsNotExist(err) {
+		return false, err
+	}
+	changed := false
+	for k, v := range managedGlobals {
+		// A plist's integers come back as uint64: compared as they print.
+		if have, ok := prefs[k]; !ok || fmt.Sprint(have) != fmt.Sprint(v) {
+			prefs[k] = v
+			changed = true
+		}
+	}
+	if !changed {
+		return false, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return false, err
+	}
+	return true, writePlist(path, prefs)
 }
