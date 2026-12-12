@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <signal.h>
+#include <sys/prctl.h>
 #include <unistd.h>
 
 #include <cstdio>
@@ -124,6 +125,10 @@ void dispatch(ucontext_t* uc) {
 void guest_crashed(int sig) {
   logf("ikernel: guest process ends on signal %d", sig);
   proc::on_exit(proc::linux_signal_to_darwin(sig));
+  // No core, as XNU on iOS: a core of ikernel's address space takes a pipe core_pattern
+  // (Ubuntu's apport, which RLIMIT_CORE 0 does not stop) many seconds, and launchd, told the
+  // process exited, waits that long in wait4 answering no one.
+  prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
   signal(sig, SIG_DFL);
   raise(sig);  // the parent's wait sees the signal
   _exit(128 + sig);
