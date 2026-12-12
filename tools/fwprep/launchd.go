@@ -659,9 +659,9 @@ func jobCmd(args []string) error {
 func jailbreakJobs(root string, lds map[string]any) bool {
 	changed := false
 	want := map[string]any{}
-	_, shErr := os.Stat(filepath.Join(root, "bin/sh"))
-	_, initErr := os.Stat(filepath.Join(root, jbinitPath))
-	if jailbroken(root) && shErr == nil && initErr == nil {
+	// Inside the root: os.Stat would follow Procursus's /bin/sh, a link to /usr/bin/dash, to
+	// this machine's, and on an Android device, which has none, the job was never put in.
+	if jailbroken(root) && guestExists(root, "bin/sh") && guestExists(root, jbinitPath) {
 		want[jailbreakJobKey] = jailbreakJob()
 		entries, _ := os.ReadDir(filepath.Join(root, libraryDaemons))
 		for _, e := range entries {

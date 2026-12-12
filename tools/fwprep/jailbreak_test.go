@@ -306,3 +306,63 @@ func TestJailbreakKeepsGuestOwners(t *testing.T) {
 		t.Error("a guest mode under /usr")
 	}
 }
+
+// Procursus's /bin/sh is an absolute link (to /usr/bin/dash): the jailbreak's job goes in where
+// the root has what it names, whatever this machine has there (an Android device has no
+// /usr/bin/dash, and the job never went in there).
+func TestJailbreakJobThroughTheRootsLinks(t *testing.T) {
+	root := fakeFirmwareRoot(t)
+	const shell = "/usr/bin/idroid-test-shell-only-in-the-root"
+	if _, err := os.Lstat(shell); err == nil {
+		t.Skip(shell + " exists on this machine")
+	}
+	var entries []tarEntry
+	for _, e := range testBootstrap() {
+		if e.name == "./bin/sh" {
+			e = tarEntry{name: "./bin/sh", kind: tar.TypeSymlink, link: shell}
+		}
+		entries = append(entries, e)
+	}
+	entries = append(entries, tarEntry{name: "." + shell, kind: tar.TypeReg, mode: 0o755, body: "dash"})
+	archive := filepath.Join(t.TempDir(), "bootstrap-ssh-iphoneos-arm.tar.zst")
+	writeBootstrap(t, archive, entries)
+	if err := installJailbreak(root, archive, "", "org.coolstar.sileo"); err != nil {
+		t.Fatal(err)
+	}
+	if lds := readDaemons(t, root); !reflect.DeepEqual(lds[jailbreakJobKey], jailbreakJob()) {
+		t.Fatalf("jailbreak job = %#v", lds[jailbreakJobKey])
+	}
+}
+
+func TestGuestExists(t *testing.T) {
+	root := t.TempDir()
+	for _, d := range []string{"usr/bin", "private/var"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "usr/bin/dash"), []byte("dash"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for link, target := range map[string]string{
+		"bin":              "usr/bin",       // relative, to a directory
+		"usr/bin/sh":       "/usr/bin/dash", // absolute: the root's
+		"usr/bin/sh2":      "sh",            // a link to a link, relative
+		"usr/bin/gone":     "/nowhere",      // absolute, to nothing in the root
+		"usr/bin/hostonly": "/proc/self",    // absolute, to what this machine has and the root has not
+		"var":              "/private/var",
+		"loop":             "loop",
+	} {
+		if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for rel, want := range map[string]bool{
+		"usr/bin/dash": true, "bin/sh": true, "usr/bin/sh2": true, "bin/sh2": true, "var": true,
+		"usr/bin/gone": false, "usr/bin/hostonly": false, "loop": false, "usr/bin/none": false,
+	} {
+		if got := guestExists(root, rel); got != want {
+			t.Errorf("guestExists(%q) = %v, want %v", rel, got, want)
+		}
+	}
+}

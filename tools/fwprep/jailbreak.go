@@ -311,6 +311,36 @@ func inRoot(root, rel string) (string, error) {
 	return path.Join(append(parts, base)...), nil
 }
 
+// guestExists says whether a guest path names something in the root as iOS's lookup finds
+// it, every symbolic link followed inside the root: an absolute link is the root's, never this
+// machine's, which os.Stat would follow (Procursus's /bin/sh is a link to /usr/bin/dash, which
+// an Android device has none of).
+func guestExists(root, rel string) bool {
+	for hops := 0; hops <= 40; hops++ {
+		r, err := inRoot(root, rel)
+		if err != nil {
+			return false
+		}
+		at := filepath.Join(root, filepath.FromSlash(r))
+		fi, err := os.Lstat(at)
+		if err != nil {
+			return false
+		}
+		if fi.Mode()&os.ModeSymlink == 0 {
+			return true
+		}
+		target, err := os.Readlink(at)
+		if err != nil {
+			return false
+		}
+		if !strings.HasPrefix(target, "/") {
+			target = path.Join(path.Dir("/"+r), target)
+		}
+		rel = target
+	}
+	return false
+}
+
 // unpackEntry makes one entry of the archive where the root has nothing of that name.
 func unpackEntry(root string, h *tar.Header, r io.Reader, made *[]string) error {
 	rel, err := inRoot(root, h.Name)
