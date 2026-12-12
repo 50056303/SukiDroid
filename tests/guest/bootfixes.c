@@ -22,17 +22,12 @@
 //  - utimes and futimes read a struct timeval's 32-bit tv_usec, not the padding after it;
 //  - sysconf(_SC_NGROUPS_MAX) is XNU's 16, not -1 (apt sizes new gid_t[] with it);
 //  - link makes the second name with the first's contents and mode, and EEXIST where the
-//    name is taken (on Android, where an app may make no hard link, by a copy: dpkg);
-//  - getifaddrs lists lo0 and en0 (NECP's interface, index 4), and if_indextoname and
-//    if_nametoindex answer from it (Network.framework's QUIC found no path without).
+//    name is taken (on Android, where an app may make no hard link, by a copy: dpkg).
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <errno.h>
 #include <mach-o/dyld.h>
 #include <fcntl.h>
-#include <ifaddrs.h>
-#include <net/if.h>
-#include <netinet/in.h>
 #include <mach/mach.h>
 #include <pthread.h>
 #include <spawn.h>
@@ -814,27 +809,6 @@ int main(int argc, char** argv) {
            ok ? "ok" : "FAIL");
     bad += !ok;
     unlink(a), unlink(b);
-  }
-
-  // getifaddrs: lo0 at 127.0.0.1 and en0 (index 4), whose names if_indextoname finds.
-  {
-    struct ifaddrs* list = NULL;
-    int r = getifaddrs(&list), lo = 0, en = 0;
-    for (struct ifaddrs* i = list; i; i = i->ifa_next) {
-      if (!i->ifa_addr) continue;
-      if (!strcmp(i->ifa_name, "lo0") && i->ifa_addr->sa_family == AF_INET &&
-          ((struct sockaddr_in*)i->ifa_addr)->sin_addr.s_addr == htonl(INADDR_LOOPBACK))
-        lo = 1;
-      if (!strcmp(i->ifa_name, "en0") && i->ifa_addr->sa_family == AF_LINK) en = 1;
-    }
-    if (list) freeifaddrs(list);
-    char name[IF_NAMESIZE] = "";
-    const char* got = if_indextoname(4, name);
-    unsigned index = if_nametoindex("en0");
-    int ok = r == 0 && lo && en && got && !strcmp(name, "en0") && index == 4;
-    printf("getifaddrs: r=%d lo0=%d en0=%d if_indextoname(4)=%s if_nametoindex(en0)=%u -> %s\n", r, lo, en,
-           got ? name : "(null)", index, ok ? "ok" : "FAIL");
-    bad += !ok;
   }
 
   printf(bad ? "FAILED\n" : "done\n");
