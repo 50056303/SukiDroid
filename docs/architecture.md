@@ -75,10 +75,12 @@ preparation step, compiled both as `libfwprep.so` for the Android app and as a h
    queued in `/private/var/idroid/jailbreak` (through `apt`, mending missing dependencies
    first as `apt --fix-broken install` does, and choosing a provider of a virtual package
    where apt will not: the bootstrap's `libkrw0` wants a `libkrw0-plugin`), then `uicache`
-   where `/Applications` changed (logged in `jbinit.log` there). Since launchd reads only its job
-   cache, the bootstrap's `/Library/LaunchDaemons` (sshd and others) go into it too, under
-   their own paths, each time the jobs are refreshed. `-remove` takes away what the manifest
-   lists and what `dpkg` installed since, leaving the firmware's files.
+   where `/Applications` changed (logged in `jbinit.log` there). Since launchd reads only its
+   job cache, the bootstrap's `/Library/LaunchDaemons` (sshd and others) go into it too, each
+   time the jobs are refreshed, keyed `/System/Library/LaunchDaemons/jailbreak.NAME.plist`:
+   iOS 26's launchd starts no job keyed by a path outside `/System/Library/LaunchDaemons`.
+   `-remove` takes away what the manifest lists and what `dpkg` installed since, leaving the
+   firmware's files.
 8. **Feature flags (`fwprep featureflag`).** Sets a feature of
    `/System/Library/FeatureFlags/Domain/DOMAIN.plist` (Settings' Solarium switch is
    `-domain SwiftUI -feature Solarium -enabled false`), keeping the firmware's copy under

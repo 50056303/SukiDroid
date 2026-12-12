@@ -541,6 +541,14 @@ const jailbreakJobKey = "/System/Library/LaunchDaemons/dev.idroid.jailbreak.plis
 // launchd reads on a jailbroken iPhone, and this firmware's does not (ownJobs).
 const libraryDaemons = "Library/LaunchDaemons"
 
+// How a job of libraryDaemons is keyed in the cache: iOS 26's launchd starts no job keyed by
+// a path outside /System/Library/LaunchDaemons (one keyed /Library/LaunchDaemons/X.plist,
+// sshd's, never ran), so each is put there under this prefix, which also tells the
+// jailbreak's jobs from the firmware's. legacyJailbreakJobPrefix is how an older fwprep
+// keyed them, taken out where found.
+const jailbreakJobPrefix = "/System/Library/LaunchDaemons/jailbreak."
+const legacyJailbreakJobPrefix = "/" + libraryDaemons + "/"
+
 func installerJob() map[string]any {
 	return map[string]any{
 		"Label":            "dev.idroid.installd",
@@ -663,9 +671,9 @@ func jobCmd(args []string) error {
 }
 
 // jailbreakJobs puts the jailbreak's jobs into a cache's LaunchDaemons on a jailbroken root,
-// and takes them out of another: idroid-jbinit's, and those of /Library/LaunchDaemons (by
-// their paths, as the firmware's are named by theirs). A file there that is no job (no
-// Label) is left out. Says whether anything changed.
+// and takes them out of another: idroid-jbinit's, and those of /Library/LaunchDaemons (each
+// by its file's name after jailbreakJobPrefix). A file there that is no job (no Label) is
+// left out. Says whether anything changed.
 func jailbreakJobs(root string, lds map[string]any) bool {
 	changed := false
 	want := map[string]any{}
@@ -689,11 +697,12 @@ func jailbreakJobs(root string, lds map[string]any) bool {
 			if label, _ := job["Label"].(string); label == "" {
 				continue
 			}
-			want["/"+libraryDaemons+"/"+e.Name()] = job
+			want[jailbreakJobPrefix+e.Name()] = job
 		}
 	}
 	for key := range lds {
-		if (key == jailbreakJobKey || strings.HasPrefix(key, "/"+libraryDaemons+"/")) && want[key] == nil {
+		jailbreak := key == jailbreakJobKey || strings.HasPrefix(key, jailbreakJobPrefix) || strings.HasPrefix(key, legacyJailbreakJobPrefix)
+		if jailbreak && want[key] == nil {
 			delete(lds, key)
 			changed = true
 		}

@@ -217,7 +217,7 @@ func TestJailbreakInstallAndRemove(t *testing.T) {
 	if !reflect.DeepEqual(lds[jailbreakJobKey], jailbreakJob()) {
 		t.Errorf("jailbreak job = %#v", lds[jailbreakJobKey])
 	}
-	ssh, _ := lds["/Library/LaunchDaemons/com.openssh.sshd.plist"].(map[string]any)
+	ssh, _ := lds[jailbreakJobPrefix+"com.openssh.sshd.plist"].(map[string]any)
 	if ssh["Label"] != "com.openssh.sshd" {
 		t.Errorf("sshd job = %#v", ssh)
 	}
@@ -402,5 +402,37 @@ func TestGuestExists(t *testing.T) {
 		if got := guestExists(root, rel); got != want {
 			t.Errorf("guestExists(%q) = %v, want %v", rel, got, want)
 		}
+	}
+}
+
+// A cache an older fwprep made keyed the jailbreak's jobs by their /Library paths, which iOS
+// 26's launchd never started (sshd's): they are keyed under jailbreakJobPrefix now.
+func TestJailbreakJobsLeaveLibraryKeys(t *testing.T) {
+	root := fakeFirmwareRoot(t)
+	archive := filepath.Join(t.TempDir(), "bootstrap-ssh-iphoneos-arm.tar.zst")
+	writeBootstrap(t, archive, testBootstrap())
+	if err := installJailbreak(root, archive, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	const legacy = "/Library/LaunchDaemons/com.openssh.sshd.plist"
+	key := jailbreakJobPrefix + "com.openssh.sshd.plist"
+	if !strings.HasPrefix(key, "/System/Library/LaunchDaemons/") {
+		t.Fatalf("the jailbreak's jobs are keyed %s", key)
+	}
+	lds := readDaemons(t, root)
+	lds[legacy] = lds[key]
+	delete(lds, key)
+	if err := writePlist(filepath.Join(root, "System/Library/xpc/launchd.plist"), map[string]any{"LaunchDaemons": lds}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureOwnJobs(root); err != nil {
+		t.Fatal(err)
+	}
+	lds = readDaemons(t, root)
+	if lds[legacy] != nil {
+		t.Error("the job keyed by its /Library path is still there")
+	}
+	if job, _ := lds[key].(map[string]any); job["Label"] != "com.openssh.sshd" {
+		t.Errorf("sshd job = %#v", lds[key])
 	}
 }
