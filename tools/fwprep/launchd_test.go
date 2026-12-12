@@ -108,6 +108,10 @@ func TestDNSJob(t *testing.T) {
 		if installed && job["MachServices"].(map[string]any)[service] != true {
 			t.Fatal("bridge did not claim DNS-SD")
 		}
+		// It takes mDNSResponder's socket too, which only root can, from the boot on.
+		if installed && (job["UserName"] != "root" || job["RunAtLoad"] != true || job["KeepAlive"] != true) {
+			t.Fatalf("bridge job %#v", job)
+		}
 	}
 }
 

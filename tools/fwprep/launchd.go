@@ -612,10 +612,15 @@ func ownJobs(root string, lds map[string]any) bool {
 	const service = "com.apple.dnssd.service"
 	_, err := os.Stat(filepath.Join(root, "usr/libexec/idroid-dns"))
 	if err == nil && services != nil {
+		// From the boot on, and as root: besides its Mach service (which launchd would start
+		// it for) it takes mDNSResponder's socket, /var/run/mDNSResponder, where getaddrinfo(3)
+		// asks (guest/dns/dnssd-socket.c), and nothing would start it for that.
 		job := map[string]any{
 			"Label":            "dev.idroid.dns",
 			"ProgramArguments": []any{"/usr/libexec/idroid-dns"},
-			"UserName":         "mobile",
+			"UserName":         "root",
+			"RunAtLoad":        true,
+			"KeepAlive":        true,
 			"MachServices":     map[string]any{service: true},
 		}
 		changed = changed || services[service] != nil || !reflect.DeepEqual(lds[dnsJobKey], job)

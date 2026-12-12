@@ -1,19 +1,40 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// DNS-SD getaddrinfo requests from Network.framework. The Android resolver uses
-// the active network's DNS settings, including Private DNS.
+// DNS-SD getaddrinfo requests from Network.framework (the Mach service com.apple.dnssd.service)
+// and the address queries of getaddrinfo(3) (libsystem_info's, over mDNSResponder's socket
+// /var/run/mDNSResponder: apt, curl and ssh among the jailbreak's tools). The Android resolver
+// uses the active network's DNS settings, including Private DNS.
 #include <dispatch/dispatch.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/sysctl.h>
+#include <sys/un.h>
+#include <unistd.h>
 #include <xpc/xpc.h>
+
+#include "dnssd-socket.h"
 
 extern xpc_connection_t mach_listener(const char*, dispatch_queue_t, uint64_t)
     __asm__("_xpc_connection_create_mach_service");
 
 static void answer(xpc_connection_t peer, xpc_object_t request);
+static void serve_socket(void);
+
+size_t dnssd_resolve4(const char* host, size_t host_len, uint32_t* out, size_t cap) {
+  size_t len = cap;
+  if (sysctlbyname("net.idroid.resolve4", out, &len, (void*)host, host_len) || len < 4) return 0;
+  return len;
+}
 
 int main(void) {
+  signal(SIGPIPE, SIG_IGN);  // a client that hangs up before its answer
+  serve_socket();
   xpc_connection_t listener = mach_listener("com.apple.dnssd.service", NULL, XPC_CONNECTION_MACH_SERVICE_LISTENER);
   xpc_connection_set_event_handler(listener, ^(xpc_object_t peer) {
     if (xpc_get_type(peer) != XPC_TYPE_CONNECTION) return;
@@ -91,4 +112,34 @@ static void answer(xpc_connection_t peer, xpc_object_t request) {
     xpc_release(event);
     xpc_release(peer);
   });
+}
+
+// Takes mDNSResponder's socket: launchd made it for mDNSResponder's job, whose daemon cannot
+// resolve here, and the path is this daemon's from now on (launchd's listener, unlinked, sees
+// no client again).
+static void serve_socket(void) {
+  static const char kPath[] = "/var/run/mDNSResponder";
+  int listener = socket(AF_UNIX, SOCK_STREAM, 0);
+  if (listener < 0) { perror("idroid-dns: socket"); return; }
+  struct sockaddr_un addr = {.sun_family = AF_UNIX};
+  memcpy(addr.sun_path, kPath, sizeof kPath);
+  unlink(kPath);
+  if (bind(listener, (struct sockaddr*)&addr, sizeof addr) || listen(listener, 64)) {
+    perror("idroid-dns: /var/run/mDNSResponder");
+    close(listener);
+    return;
+  }
+  chmod(kPath, 0666);  // every user's getaddrinfo, as mDNSResponder's
+  dispatch_source_t accepting =
+      dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, (uintptr_t)listener, 0, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
+  dispatch_source_set_event_handler(accepting, ^{
+    int fd = accept(listener, NULL, NULL);
+    if (fd < 0) return;
+    int on = 1;
+    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+    pthread_t t;
+    if (pthread_create(&t, NULL, dnssd_serve_client, (void*)(intptr_t)fd)) close(fd);
+    else pthread_detach(t);
+  });
+  dispatch_resume(accepting);
 }
