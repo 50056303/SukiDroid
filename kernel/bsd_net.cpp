@@ -837,6 +837,10 @@ void put_at(std::vector<uint8_t>& out, size_t at, T v) { memcpy(out.data() + at,
 // an RTM_NEWADDR for its IPv4 address. Without it Network.framework found no name for en0
 // ("if_indextoname failed for interface index 4"), and QUIC no path for its flow.
 Sys interface_list(const uint64_t* a) {
+  // configd crashed at every start with en0 listed (SIGSEGV on a null pointer's +4: its
+  // interface monitors look for what the device has behind it) and launchd ended the boot:
+  // it is answered as before, with none.
+  if (std::string_view(g_exe_path).ends_with("/usr/libexec/configd")) return Sys::fail(d::ENOENT_);
   const int* name = reinterpret_cast<const int*>(a[0]);
   const int af = name[3], only = name[5];
   const bool v2 = name[4] == 6;  // NET_RT_IFLIST2, else NET_RT_IFLIST
