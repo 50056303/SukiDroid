@@ -225,7 +225,7 @@ the app's network access:
   process because QUIC path migration requires NECP flow registrations not yet implemented in
   `ikernel` (allowed, HTTP/3 gets through its handshake after a server's `Alt-Svc` and then
   waits out the request's timeout), and CFNetwork's HTTP/3 is off (`CFNetworkHTTP3Override`
-  2, a managed global preference of `mobile` that `fwprep data` and `fwprep job` keep), as
+  2 in `mobile`'s own global preferences, which `fwprep data` and `fwprep job` keep), as
   with a QUIC attempt failing at once CFNetwork fails a request now and then (-1004) where
   it would have gone on with TCP.
 
