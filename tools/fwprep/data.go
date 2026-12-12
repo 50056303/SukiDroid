@@ -340,10 +340,6 @@ func dataCmd(args []string) error {
 // would leave, above every other domain CFPreferences searches.
 const managedGlobalsPath = "private/var/Managed Preferences/mobile/.GlobalPreferences.plist"
 
-// userGlobalsPath is the user's own global preferences, which iOS writes too (the language,
-// the region): a value fwprep keeps there sits beside the user's.
-const userGlobalsPath = "private/var/mobile/Library/Preferences/.GlobalPreferences.plist"
-
 // managedGlobals are the values ensureGlobals keeps in managedGlobalsPath.
 //
 // CAEnableDeepFramebuffer false: an 8-bit framebuffer (BGRA). The firmware's display has
@@ -354,28 +350,11 @@ const userGlobalsPath = "private/var/mobile/Library/Preferences/.GlobalPreferenc
 // words as 8-bit ones. The app writes it too where the file lacks it (GuestFiles.java).
 var managedGlobals = map[string]any{"CAEnableDeepFramebuffer": false}
 
-// userGlobals are the values ensureGlobals keeps in userGlobalsPath.
-//
-// CFNetworkHTTP3Override 2: CFNetwork's HTTP/3 off. ikernel's QUIC gets through its
-// handshake and no further (no NECP flow registrations: kernel/bsd_net.cpp makes a UDP
-// connectx to 443 unreachable), and once a server's Alt-Svc said h3, CFNetwork tries QUIC
-// first and fails the request with it now and then (-1004, "Could not connect to the
-// server"; Sileo's downloads). Measured in a booted system, with 2 every request goes over
-// h2 (1 forced h3; 4 left it as by default). CFNetwork reads it from the user's own global
-// domain: a managed preference of it changed nothing.
-var userGlobals = map[string]any{"CFNetworkHTTP3Override": 2}
-
-// ensureGlobals puts managedGlobals and userGlobals into the root's preferences where they are
-// missing or differ, keeping the files' other keys (and an existing file's owner: it is
-// rewritten in place). `fwprep data` and `fwprep job` (before every boot) call it. Says
-// whether it wrote a file.
+// ensureGlobals puts managedGlobals into the root's managed global preferences where they are
+// missing or differ, keeping the file's other keys. `fwprep data` and `fwprep job` (before
+// every boot) call it. Says whether it wrote the file.
 func ensureGlobals(root string) (bool, error) {
-	a, err := ensurePrefs(filepath.Join(root, managedGlobalsPath), managedGlobals)
-	if err != nil {
-		return a, err
-	}
-	b, err := ensurePrefs(filepath.Join(root, userGlobalsPath), userGlobals)
-	return a || b, err
+	return ensurePrefs(filepath.Join(root, managedGlobalsPath), managedGlobals)
 }
 
 // ensurePrefs puts values into the preferences file at path where they are missing or

@@ -221,13 +221,11 @@ the app's network access:
 - Listening sockets accept connections from the device itself only (loopback), so firmware
   services that bind every interface (`lockdownd`, remote pairing) are not exposed on the
   Android device's network.
-- HTTPS goes over TCP: UDP port 443 attempts via `connectx` return `ENETUNREACH` in every
-  process because QUIC path migration requires NECP flow registrations not yet implemented in
-  `ikernel` (allowed, HTTP/3 gets through its handshake after a server's `Alt-Svc` and then
-  waits out the request's timeout), and CFNetwork's HTTP/3 is off (`CFNetworkHTTP3Override`
-  2 in `mobile`'s own global preferences, which `fwprep data` and `fwprep job` keep), as
-  with a QUIC attempt failing at once CFNetwork fails a request now and then (-1004) where
-  it would have gone on with TCP.
+- HTTP/3 (QUIC) works as on a device: NECP's interface details (`necp_interface_details`,
+  its name `IFXNAMSIZ` long) and `getifaddrs`' interface list (`net.route.0.AF.iflist2`:
+  `lo0`, and `en0` at index 4 with the address the host's default route leaves from) agree on
+  `en0`, so a QUIC flow finds its path. `configd` gets no list, as it crashes at its start
+  with `en0` in one.
 
 ## Host links (panel & audio)
 

@@ -667,8 +667,7 @@ func jobCmd(args []string) error {
 	if err := refreshWatchCachePatches(*root); err != nil {
 		return err
 	}
-	// A Data volume made before a value of managedGlobals or userGlobals was added gets it
-	// (HTTP/3 off).
+	// A Data volume made before a value of managedGlobals was added gets it.
 	if _, err := ensureGlobals(*root); err != nil {
 		return err
 	}

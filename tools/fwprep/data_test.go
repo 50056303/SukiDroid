@@ -264,45 +264,39 @@ func TestPruneLaunchdCache(t *testing.T) {
 	}
 }
 
-// The global preferences get managedGlobals and userGlobals, keep their other keys, and are
-// written only where something was missing or differed.
+// The managed global preferences get managedGlobals, keep their other keys, and are written
+// only where something was missing or differed.
 func TestEnsureGlobals(t *testing.T) {
 	root := t.TempDir()
-	user := filepath.Join(root, userGlobalsPath)
-	if err := os.MkdirAll(filepath.Dir(user), 0o755); err != nil {
+	path := filepath.Join(root, managedGlobalsPath)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// The user's own, as iOS left it.
-	if err := writePlist(user, map[string]any{"AppleLanguages": []any{"zh-Hant-TW"}, "AppleLocale": "zh_TW"}); err != nil {
+	if err := writePlist(path, map[string]any{"AppleLanguages": []any{"zh-Hant-TW"}}); err != nil {
 		t.Fatal(err)
 	}
 	changed, err := ensureGlobals(root)
 	if err != nil || !changed {
 		t.Fatalf("first: %v %v", changed, err)
 	}
-	read := func(path string) map[string]any {
-		t.Helper()
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var prefs map[string]any
-		if _, err := plist.Unmarshal(b, &prefs); err != nil {
-			t.Fatal(err)
-		}
-		return prefs
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	prefs := read(user)
-	if fmt.Sprint(prefs["CFNetworkHTTP3Override"]) != "2" || prefs["AppleLocale"] != "zh_TW" {
-		t.Errorf("user's = %v", prefs)
+	var prefs map[string]any
+	if _, err := plist.Unmarshal(b, &prefs); err != nil {
+		t.Fatal(err)
+	}
+	if prefs["CAEnableDeepFramebuffer"] != false {
+		t.Errorf("prefs = %v", prefs)
 	}
 	if langs, _ := prefs["AppleLanguages"].([]any); len(langs) != 1 || langs[0] != "zh-Hant-TW" {
 		t.Errorf("AppleLanguages = %v", prefs["AppleLanguages"])
 	}
-	if managed := read(filepath.Join(root, managedGlobalsPath)); managed["CAEnableDeepFramebuffer"] != false {
-		t.Errorf("managed = %v", managed)
-	}
 	if changed, err := ensureGlobals(root); err != nil || changed {
 		t.Errorf("again: %v %v", changed, err)
+	}
+	if fmt.Sprint(len(prefs)) != "2" {
+		t.Errorf("keys = %v", prefs)
 	}
 }
