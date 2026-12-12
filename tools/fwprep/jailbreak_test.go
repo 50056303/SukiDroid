@@ -200,6 +200,13 @@ func TestJailbreakInstallAndRemove(t *testing.T) {
 	if got := read(jailbreakQueue + "/packages"); got != "org.coolstar.sileo uikittools\n" {
 		t.Errorf("packages = %q", got)
 	}
+	// A root prepared before scripts ran prepares again, once; and libkrw0's missing plugin
+	// does not stop apt.
+	for _, want := range []string{"prepared-2", "debianutils.postinst configure", "for p in apt dash zsh bash vi", "chsh -s /usr/bin/zsh root", "apt-get install -y -f", "libkrw0-tfp0"} {
+		if !strings.Contains(read(jbinitPath), want) {
+			t.Errorf("idroid-jbinit lacks %q", want)
+		}
+	}
 	if !strings.Contains(read(jbinitPath), "prep_bootstrap.sh") {
 		t.Error("no jbinit")
 	}

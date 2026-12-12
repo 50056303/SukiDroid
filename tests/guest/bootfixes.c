@@ -18,7 +18,8 @@
 //    MobileInstallation runs no app it grades 0);
 //  - a script (#!) runs through its interpreter with XNU's arguments, by posix_spawn and by
 //    execve, and a file that is neither a Mach-O nor a script is ENOEXEC (apt runs apt-key, a
-//    shell script).
+//    shell script);
+//  - utimes and futimes read a struct timeval's 32-bit tv_usec, not the padding after it.
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <errno.h>
@@ -752,6 +753,26 @@ int main(int argc, char** argv) {
     }
     unlink(script);
     unlink(plain);
+  }
+
+  // utimes / futimes: the 4 bytes after each tv_usec are padding, whatever they hold.
+  {
+    char path[] = "/tmp/idroid_utimes_XXXXXX";
+    int fd = mkstemp(path);
+    struct timeval tv[2];
+    memset(tv, 0xA5, sizeof tv);  // the padding as an uncleared stack leaves it
+    tv[0].tv_sec = 1000000000, tv[0].tv_usec = 5;
+    tv[1].tv_sec = 1100000000, tv[1].tv_usec = 7;
+    struct stat st = {0};
+    int r1 = fd >= 0 ? utimes(path, tv) : -1;
+    int ok = r1 == 0 && stat(path, &st) == 0 && st.st_mtimespec.tv_sec == 1100000000 && st.st_atimespec.tv_sec == 1000000000;
+    tv[1].tv_sec = 1200000000;
+    int r2 = fd >= 0 ? futimes(fd, tv) : -1;
+    ok = ok && r2 == 0 && fstat(fd, &st) == 0 && st.st_mtimespec.tv_sec == 1200000000;
+    printf("utimes with padding: r1=%d r2=%d mtime=%ld -> %s\n", r1, r2, (long)st.st_mtimespec.tv_sec, ok ? "ok" : "FAIL");
+    bad += !ok;
+    if (fd >= 0) close(fd);
+    unlink(path);
   }
 
   printf(bad ? "FAILED\n" : "done\n");

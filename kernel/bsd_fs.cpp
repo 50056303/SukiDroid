@@ -860,10 +860,13 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
     case B_utimes: case B_futimes: {
       struct timeval tv[2], *tp = nullptr;
       if (a[1]) {
+        // Darwin arm64's struct timeval: a 64-bit tv_sec, a 32-bit tv_usec and 4 bytes of
+        // padding, which a caller need not clear (apt's do not: "Failed to set modification
+        // time - utimes (22: Invalid argument)", now and then).
         int64_t v[4];
         memcpy(v, gp<uint8_t>(a[1]), 32);
-        tv[0] = {v[0], static_cast<suseconds_t>(v[1])};
-        tv[1] = {v[2], static_cast<suseconds_t>(v[3])};
+        tv[0] = {v[0], static_cast<suseconds_t>(static_cast<int32_t>(v[1]))};
+        tv[1] = {v[2], static_cast<suseconds_t>(static_cast<int32_t>(v[3]))};
         tp = tv;
       }
       if (n == B_futimes) { *out = host(futimes(static_cast<int>(a[0]), tp)); return true; }

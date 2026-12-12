@@ -642,6 +642,22 @@ if [ -f /prep_bootstrap.sh ]; then
 	# The password is the one the app gives (below), not asked for on the screen.
 	NO_PASSWORD_PROMPT=1 /bin/sh /prep_bootstrap.sh
 	rm -f /prep_bootstrap.sh
+	: >"$Q/prepared-2"
+elif [ ! -f "$Q/prepared-2" ]; then
+	# A root prepared before iDroid ran scripts (#!) lost every one of these to ENOEXEC (no
+	# _apt user, no shells in /etc/shells), and its prep_bootstrap.sh is gone: its steps
+	# again, which each mind being run twice.
+	/usr/libexec/firmware
+	/usr/sbin/pwd_mkdb -p /etc/master.passwd >/dev/null 2>&1
+	/Library/dpkg/info/debianutils.postinst configure 99999
+	for p in apt dash zsh bash vi; do
+		/Library/dpkg/info/$p.postinst configure 999999
+	done
+	/Library/dpkg/info/openssh-server.extrainst_ install
+	/usr/sbin/pwd_mkdb -p /etc/master.passwd
+	/usr/bin/chsh -s /usr/bin/zsh mobile
+	/usr/bin/chsh -s /usr/bin/zsh root
+	: >"$Q/prepared-2"
 fi
 
 if [ -s "$Q/password" ]; then
@@ -653,12 +669,20 @@ fi
 if [ -s "$Q/packages" ]; then
 	# The network can come up a while after the boot.
 	tries=0
-	until apt-get update; do
+	until apt-get update </dev/null; do
 		tries=$((tries + 1))
 		[ "$tries" -ge 20 ] && break
 		sleep 15
 	done
-	if DEBIAN_FRONTEND=noninteractive apt-get install -y $(cat "$Q/packages"); then
+	# The bootstrap has libkrw0, whose plugin (what reads the kernel) a jailbreak's own package
+	# gives; with none apt installs nothing ("Unmet dependencies"). Nothing here reads the
+	# kernel: tfp0's plugin, which needs nothing else, mends it.
+	set --
+	if dpkg -s libkrw0 >/dev/null 2>&1 &&
+		! dpkg-query -W -f '${Status} ${Provides}\n' | grep -q '^install ok installed .*libkrw0-plugin'; then
+		set -- libkrw0-tfp0
+	fi
+	if DEBIAN_FRONTEND=noninteractive apt-get install -y -f "$@" $(cat "$Q/packages") </dev/null; then
 		rm -f "$Q/packages"
 	fi
 fi
