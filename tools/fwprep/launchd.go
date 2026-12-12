@@ -13,10 +13,10 @@ import (
 	"github.com/blacktop/go-plist"
 )
 
-// Bump whenever launchdDisabledLabels, launchdDisabledAppExtensions, or
+// Bump whenever launchdDisabledLabels, launchdDisabledAppExtensions, buildEnabledLabels or
 // launchdCoreKeepLabels changes so existing roots automatically re-prune from
 // launchd.plist.orig on the next `fwprep data`.
-const launchdPruneVersion = "p1-2-v8\n"
+const launchdPruneVersion = "p1-2-v9\n"
 
 // Daemons disabled in /private/var/db/com.apple.xpc.launchd/disabled.plist and removed
 // from /System/Library/xpc/launchd.plist. Covers hardware drivers absent on Android,
@@ -288,6 +288,33 @@ var launchdReenabledLabels = []string{
 	"com.apple.mobile.lockdown",
 }
 
+// Daemons of launchdDisabledLabels that a build of the system needs, by the root's
+// ProductBuildVersion: on that build they stay, on demand as the other daemons.
+//
+//	com.apple.siriactionsd, on iOS 26.0 beta 1 (23A5260n): Shortcuts' daemon. There a Control
+//	widget's ControlAction makes its App Intent an INAppIntent, whose parameters the daemon
+//	serializes (VCVoiceShortcutClient, over com.apple.siri.VoiceShortcuts.xpc); with the
+//	daemon gone the INAppIntent is nil, CHSIntentReference is made from nil - "Can't create
+//	CHSIntentReference from LaunchCalculatorOpenIntent: nilError" - and CalculatorWidget,
+//	BarcodeScannerWidgetExtension and LauncherControlExtension trap round after round, as on
+//	27.2.1 without chronod (launchdEagerLabels): the boot stays on the Apple logo.
+var buildEnabledLabels = map[string]map[string]bool{
+	"23A5260n": {"com.apple.siriactionsd": true},
+}
+
+// rootBuild is the root's ProductBuildVersion, or "" where it has none to read.
+func rootBuild(root string) string {
+	b, err := os.ReadFile(filepath.Join(root, "System/Library/CoreServices/SystemVersion.plist"))
+	if err != nil {
+		return ""
+	}
+	var sv struct{ ProductBuildVersion string }
+	if _, err := plist.Unmarshal(b, &sv); err != nil {
+		return ""
+	}
+	return sv.ProductBuildVersion
+}
+
 // Poster (wallpaper) AppExtensions removed from launchd.plist's AppExtensions table. None:
 // the wallpaper PosterBoard shows is whichever poster the Data volume has chosen, which can be
 // one other than MercuryPosterExtension; with that poster's extension gone from the table the
@@ -402,7 +429,7 @@ func pruneLaunchdCache(root string) error {
 	}
 
 	watch := isWatch(root)
-	pruneLaunchdDocFor(doc, watch)
+	pruneLaunchdDocFor(doc, watch, rootBuild(root))
 	// iDroid's own jobs go into the same write: a cache made again from .orig never stands
 	// without them, whatever happens after this. (They are built for the phone's system.)
 	if lds, ok := doc["LaunchDaemons"].(map[string]any); ok && !watch {
@@ -456,26 +483,26 @@ func isWatch(root string) bool {
 	return sv.ProductName == "Watch OS"
 }
 
-// disabledLabels are the labels disabled on the root's kind of device.
-func disabledLabels(watch bool) []string {
-	if !watch {
-		return launchdDisabledLabels
-	}
+// disabledLabels are the labels disabled on the root's kind of device and build.
+func disabledLabels(watch bool, build string) []string {
 	var out []string
 	for _, l := range launchdDisabledLabels {
-		if !watchOwnLabels[l] {
+		if !(watch && watchOwnLabels[l]) && !buildEnabledLabels[build][l] {
 			out = append(out, l)
 		}
 	}
-	return append(out, watchDisabledLabels...)
+	if watch {
+		out = append(out, watchDisabledLabels...)
+	}
+	return out
 }
 
-func pruneLaunchdDoc(doc map[string]any) { pruneLaunchdDocFor(doc, false) }
+func pruneLaunchdDoc(doc map[string]any) { pruneLaunchdDocFor(doc, false, "") }
 
-func pruneLaunchdDocFor(doc map[string]any, watch bool) {
+func pruneLaunchdDocFor(doc map[string]any, watch bool, build string) {
 	if lds, ok := doc["LaunchDaemons"].(map[string]any); ok {
 		disabled := map[string]bool{}
-		for _, l := range disabledLabels(watch) {
+		for _, l := range disabledLabels(watch, build) {
 			disabled[l] = true
 		}
 		for key, rawJob := range lds {
@@ -613,7 +640,7 @@ func jobCmd(args []string) error {
 	// install. The disabled overrides first, then the cache, which is made again from .orig
 	// with iDroid's jobs in it and stamped only once written (pruneLaunchdCache does nothing
 	// where the stamp is this version): a step that fails leaves the next run to finish it.
-	if err := disableDaemons(filepath.Join(*root, "private/var/db/com.apple.xpc.launchd"), isWatch(*root)); err != nil {
+	if err := disableDaemons(filepath.Join(*root, "private/var/db/com.apple.xpc.launchd"), isWatch(*root), rootBuild(*root)); err != nil {
 		return err
 	}
 	if err := pruneLaunchdCache(*root); err != nil {

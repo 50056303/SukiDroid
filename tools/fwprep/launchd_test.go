@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/blacktop/go-plist"
@@ -231,7 +232,7 @@ func TestDisableDaemonsPreservesExistingOnFailure(t *testing.T) {
 	}
 	defer os.Chmod(db, 0o755)
 
-	if err := disableDaemons(db, false); err == nil {
+	if err := disableDaemons(db, false, ""); err == nil {
 		t.Fatal("expected error writing into read-only directory")
 	}
 	after, err := os.ReadFile(path)
@@ -420,7 +421,7 @@ func TestBothRestoreFilesAreWrittenTogether(t *testing.T) {
 func TestLocationdIsThePhonesAlone(t *testing.T) {
 	for _, watch := range []bool{false, true} {
 		db := filepath.Join(t.TempDir(), "com.apple.xpc.launchd")
-		if err := disableDaemons(db, watch); err != nil {
+		if err := disableDaemons(db, watch, ""); err != nil {
 			t.Fatal(err)
 		}
 		var disabled map[string]any
@@ -434,5 +435,62 @@ func TestLocationdIsThePhonesAlone(t *testing.T) {
 		if _, off := disabled["com.apple.locationd"]; off != watch {
 			t.Errorf("watch %t: locationd disabled %t", watch, off)
 		}
+	}
+}
+
+// iOS 26.0 beta 1 keeps Shortcuts' daemon, on demand: its Control widgets need it to make
+// their intents (buildEnabledLabels). Every other root has it disabled, as before.
+func TestBuildEnabledLabels(t *testing.T) {
+	const label = "com.apple.siriactionsd"
+	has := func(labels []string) bool {
+		for _, l := range labels {
+			if l == label {
+				return true
+			}
+		}
+		return false
+	}
+	if !has(disabledLabels(false, phoneBuild)) || !has(disabledLabels(false, "")) || !has(disabledLabels(true, "24S118")) {
+		t.Errorf("%s is not disabled on 27.2.1, an unknown build or the watch", label)
+	}
+	if has(disabledLabels(false, "23A5260n")) {
+		t.Errorf("%s is disabled on 26.0 beta 1", label)
+	}
+
+	doc := func() map[string]any {
+		return map[string]any{"LaunchDaemons": map[string]any{
+			"/System/Library/LaunchDaemons/" + label + ".plist": map[string]any{
+				"Label": label, "RunAtLoad": true,
+				"MachServices": map[string]any{"com.apple.siri.VoiceShortcuts.xpc": true},
+			},
+		}}
+	}
+	d := doc()
+	pruneLaunchdDocFor(d, false, phoneBuild)
+	if len(d["LaunchDaemons"].(map[string]any)) != 0 {
+		t.Errorf("27.2.1: %s kept in launchd.plist", label)
+	}
+	d = doc()
+	pruneLaunchdDocFor(d, false, "23A5260n")
+	job, ok := d["LaunchDaemons"].(map[string]any)["/System/Library/LaunchDaemons/"+label+".plist"].(map[string]any)
+	if !ok {
+		t.Fatalf("26.0 beta 1: %s removed from launchd.plist", label)
+	}
+	if _, eager := job["RunAtLoad"]; eager || job["MachServices"] == nil {
+		t.Errorf("26.0 beta 1: %s is not on demand: %v", label, job)
+	}
+
+	db := t.TempDir()
+	if err := os.WriteFile(filepath.Join(db, "disabled.plist"), []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>`+label+`</key><true/></dict></plist>
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := disableDaemons(db, false, "23A5260n"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(db, "disabled.plist"))
+	if strings.Contains(string(b), label) {
+		t.Errorf("26.0 beta 1: an earlier prune's %s stays in disabled.plist", label)
 	}
 }
