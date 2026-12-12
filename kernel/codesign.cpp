@@ -12,6 +12,7 @@
 #include <mutex>
 
 #include "darwin.h"
+#include "loader.h"
 #include "log.h"
 #include "path.h"
 #include "proc.h"
@@ -58,14 +59,11 @@ bool load(const char* guest_path, Sig* s) {
   uint8_t h[32];
   uint64_t base = 0;
   bool ok = false;
-  if (pread(fd, h, 32, 0) == 32 && be32(h) == 0xCAFEBABE) {  // fat: pick arm64
-    uint32_t n = be32(h + 4);
-    for (uint32_t i = 0; i < n && i < 8; ++i) {
-      uint8_t a[20];
-      if (pread(fd, a, 20, 8 + i * 20) != 20) break;
-      if (be32(a) == 0x0100000C) { base = be32(a + 8); if ((be32(a + 4) & 0xff) == 2) break; }
-    }
+  if (int64_t slice = loader::macho_slice(fd); slice > 0) {  // fat: the slice the loader maps
+    base = static_cast<uint64_t>(slice);
     pread(fd, h, 32, static_cast<off_t>(base));
+  } else if (pread(fd, h, 32, 0) != 32) {
+    memset(h, 0, sizeof h);
   }
   if (le32(h) == 0xFEEDFACF) {
     uint32_t ncmds = le32(h + 16), sz = le32(h + 20);

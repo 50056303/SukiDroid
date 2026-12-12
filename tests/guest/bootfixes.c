@@ -24,7 +24,9 @@
 //  - link makes the second name with the first's contents and mode, and EEXIST where the
 //    name is taken (on Android, where an app may make no hard link, by a copy: dpkg);
 //  - getifaddrs lists lo0 and en0 (NECP's interface, index 4), and if_indextoname and
-//    if_nametoindex answer from it (Network.framework's QUIC found no path without).
+//    if_nametoindex answer from it (Network.framework's QUIC found no path without);
+//  - it runs at all: it is built fat (arm64 and arm64e, scripts/build-guest.sh), as Filza is,
+//    and ikernel maps the arm64e slice at its offset in the file.
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <errno.h>

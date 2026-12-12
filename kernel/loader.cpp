@@ -695,6 +695,30 @@ void rewrite_tpidrro(uint64_t addr, uint64_t len) {
   }
 }
 
+int64_t macho_slice(int fd) {
+  uint8_t h[8];
+  if (pread(fd, h, sizeof h, 0) != sizeof h) return 0;
+  auto be32 = [](const uint8_t* p) {
+    return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3];
+  };
+  const uint32_t magic = be32(h);
+  if (magic != 0xCAFEBABE && magic != 0xCAFEBABF) return 0;
+  const bool wide = magic == 0xCAFEBABF;  // fat_arch_64: 64-bit offset and size
+  const uint32_t n = be32(h + 4), entry = wide ? 32 : 20;
+  int64_t best = -1;
+  int grade = 0;
+  for (uint32_t i = 0; i < n && i < 32; ++i) {
+    uint8_t a[32];
+    if (pread(fd, a, entry, 8 + static_cast<off_t>(i) * entry) != static_cast<ssize_t>(entry)) break;
+    if (be32(a) != 0x0100000C) continue;  // CPU_TYPE_ARM64
+    const uint32_t sub = be32(a + 4) & 0x00FFFFFF;
+    const int g = sub == 2 ? 3 : sub == 1 ? 2 : sub == 0 ? 1 : 0;  // arm64e, v8, all
+    const int64_t off = wide ? static_cast<int64_t>((uint64_t(be32(a + 8)) << 32) | be32(a + 12)) : be32(a + 8);
+    if (g > grade) grade = g, best = off;
+  }
+  return best;
+}
+
 static int map_macho(const char* guest_path, uint32_t filetype, Image* out) {
   char host[path::kMax];
   if (int e = path::resolve(guest_path, true, host)) return e;
@@ -702,15 +726,19 @@ static int map_macho(const char* guest_path, uint32_t filetype, Image* out) {
   if (fd < 0) return darwin::err(errno);
   struct stat st;
   fstat(fd, &st);
+  // A fat file's arm64 slice: its header, load commands and segments' file offsets are the
+  // slice's (Filza's, arm64 and arm64e, could not be run: "cannot load: errno 8").
+  const int64_t base = macho_slice(fd);
+  if (base < 0) { close(fd); return 86; }  // EBADARCH
   uint8_t hdr[32];
-  if (pread(fd, hdr, 32, 0) != 32 || rd<uint32_t>(hdr) != 0xFEEDFACF ||
+  if (pread(fd, hdr, 32, base) != 32 || rd<uint32_t>(hdr) != 0xFEEDFACF ||
       rd<uint32_t>(hdr + 4) != 0x0100000C || rd<uint32_t>(hdr + 12) != filetype) {
     close(fd);
     return 8;  // ENOEXEC
   }
   uint32_t ncmds = rd<uint32_t>(hdr + 16), sizeofcmds = rd<uint32_t>(hdr + 20);
   uint8_t* cmds = static_cast<uint8_t*>(alloca(sizeofcmds));
-  if (pread(fd, cmds, sizeofcmds, 32) != static_cast<ssize_t>(sizeofcmds)) { close(fd); return 8; }
+  if (pread(fd, cmds, sizeofcmds, base + 32) != static_cast<ssize_t>(sizeofcmds)) { close(fd); return 8; }
   uint64_t mh = 0, entry = 0;
   const long host_page = sysconf(_SC_PAGESIZE);
   // dyld is linked at 0: slide it to a free range above the executable, as XNU does.
@@ -748,7 +776,7 @@ static int map_macho(const char* guest_path, uint32_t filetype, Image* out) {
           mapped = (filesize + host_page - 1) & ~(host_page - 1);
           int prot = to_host_prot(initprot) | (initprot ? PROT_READ : 0);
           void* r = mmap(reinterpret_cast<void*>(vmaddr), mapped, prot | PROT_WRITE,
-                         MAP_PRIVATE | MAP_FIXED, fd, static_cast<off_t>(fileoff));
+                         MAP_PRIVATE | MAP_FIXED, fd, static_cast<off_t>(base + fileoff));
           if (r == MAP_FAILED) { close(fd); return darwin::err(errno); }
           if (mapped > filesize) memset(reinterpret_cast<void*>(vmaddr + filesize), 0, mapped - filesize);
           if (initprot & 4) {

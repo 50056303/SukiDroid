@@ -15,6 +15,8 @@ for src in tests/guest/*.c tests/guest/*.m; do
     metaldev) extra="-framework Metal" ;;
     tone) extra="-framework AVFAudio" ;;
     surfacetiles) extra="-framework IOSurface" ;;
+    # Fat (arm64 and arm64e), as jailbreak apps are: ikernel maps its arm64e slice.
+    bootfixes) extra="-arch arm64" ;;
     atxwrite) extra="-framework CoreGraphics -framework ImageIO -framework IOSurface" ;;
     metaltri|metalsurf|metalblur|metalfetch)
       # Their shaders (metaltri's), compiled here and carried in the binary.

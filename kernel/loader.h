@@ -43,8 +43,13 @@ struct Image {
 int map_dylinker(const char* guest_path, Image* out);
 // Rewrites `mrs xN, tpidrro_el0` to `mov xN, x18` in a writable code range.
 void rewrite_tpidrro(uint64_t addr, uint64_t len);
-// Maps a thin arm64/arm64e MH_EXECUTE. Returns 0 or a Darwin errno.
+// Maps an arm64/arm64e MH_EXECUTE, thin or fat (macho_slice). Returns 0 or a Darwin errno.
 int map_executable(const char* guest_path, Image* out);
+
+// Where a Mach-O's arm64 code begins in its file: 0 for a thin one; for a fat one
+// (FAT_MAGIC or FAT_MAGIC_64) its arm64e slice, else its arm64 one, as XNU's grade_binary
+// would choose on this host (kern.grade_cputype). -1 where a fat file has neither.
+int64_t macho_slice(int fd);
 
 // Allocates the main thread's stack and writes KernelArgs:
 //   [mh] [argc] argv... 0 envp... 0 apple... 0
