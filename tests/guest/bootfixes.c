@@ -9,7 +9,9 @@
 //  - setrlimit(RLIMIT_NOFILE, 512) does not break fileport_makeport;
 //  - mach_thread_self() grants a send uref balanced by mach_port_deallocate();
 //  - mach_port_set_context() / mach_port_get_context() round-trip;
-//  - IOKit Root entry publishes OSKernelCPUType and OSKernelCPUSubtype.
+//  - IOKit Root entry publishes OSKernelCPUType and OSKernelCPUSubtype;
+//  - sandbox_extension_issue_file gives a token (iOS 26's installd throws on an empty one)
+//    that sandbox_extension_consume takes.
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <errno.h>
@@ -32,6 +34,8 @@
 
 extern int __proc_info(int callnum, int pid, uint32_t flavor, uint64_t arg, void* buffer, int buffersize);
 extern int __mac_syscall(const char* policy, int call, void* arg);
+extern char* sandbox_extension_issue_file(const char* extension_class, const char* path, uint32_t flags);
+extern int64_t sandbox_extension_consume(const char* extension_token);
 extern int fileport_makeport(int fd, mach_port_t* port);
 extern kern_return_t mach_voucher_attr_command(mach_voucher_t, mach_voucher_attr_key_t, mach_voucher_attr_command_t,
                                                mach_voucher_attr_content_t, mach_voucher_attr_content_size_t,
@@ -631,6 +635,18 @@ int main(void) {
       ok = 0;
     }
     printf("pipe2+dup3: %s\n", ok ? "ok" : "FAIL");
+    bad += !ok;
+  }
+
+  // sandbox_extension_issue_file / sandbox_extension_consume.
+  {
+    char* token = sandbox_extension_issue_file("com.apple.app-sandbox.read-write", "/private/var/tmp", 0);
+    int64_t handle = token ? sandbox_extension_consume(token) : -1;
+    int ok = token && strlen(token) > 64 && strstr(token, ";com.apple.app-sandbox.read-write;") &&
+             strstr(token, "/private/var/tmp") && handle >= 0;
+    printf("sandbox extension: token '%s' handle %lld -> %s\n", token ? token : "(none)", (long long)handle,
+           ok ? "ok" : "FAIL");
+    free(token);
     bad += !ok;
   }
 

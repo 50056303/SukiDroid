@@ -318,7 +318,9 @@ final class Gpu {
         List<String> o = new ArrayList<>();
         Collections.addAll(o, "--gpu", SOCKET);
         File cameraProvider = new File(home, "root/System/Library/MediaCapture/ISP.mediacapture");
-        if (!cameraProvider.isFile())
+        // iOS 26.0 beta 1's camera daemon asks for compute kernels the translator refuses
+        // (DeepZoom, the corner detector), asserts, and is started again without end.
+        if (!cameraProvider.isFile() || Device.current(c) == Device.PHONE_26)
             Collections.addAll(o, "--gpu-not", "cameracaptured");
         Collections.addAll(o, "--guest-env", "CA_DISABLE_PRECOMPILED_PIPELINES=1",
                 "--guest-env", "CA_DISABLE_COMPRESSED_CG_IMAGES=1",

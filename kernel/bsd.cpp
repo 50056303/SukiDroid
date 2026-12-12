@@ -1547,6 +1547,32 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
         if (r < 0 && errno != ENOTSUP && errno != EOPNOTSUPP) return Sys::fail(d::err(errno));
         return Sys::ok();
       }
+      if (policy && strcmp(policy, "Sandbox") == 0 && call == 5) {
+        // sandbox_extension_issue_file / _mach / _generic ...: {class, type, data (a path, a
+        // service's name, or none), flags, token buffer, pid, pidversion}. The token is
+        // XNU's form of one (a hash, the class, the data); nothing checks it, as consume
+        // takes any. Left empty, it fails a caller that turns it into a path: iOS 26's
+        // installd throws on the empty one its helper hands it, and never starts.
+        uint64_t args[5];
+        if (!vm::range_in_guest(a[2], sizeof args)) return Sys::fail(d::EFAULT_);
+        memcpy(args, gp<uint8_t>(a[2]), sizeof args);
+        const char* cls = args[0] && vm::range_in_guest(args[0], 1) ? gstr(args[0]) : "";
+        const char* data = args[2] && vm::range_in_guest(args[2], 1) ? gstr(args[2]) : "";
+        static std::atomic<uint64_t> issued{0};
+        uint64_t hash = 0xcbf29ce484222325ull ^ issued.fetch_add(1);
+        for (const char* p = data; *p; p++) hash = (hash ^ static_cast<uint8_t>(*p)) * 0x100000001b3ull;
+        char token[1400];
+        int n = snprintf(token, sizeof token,
+                         "%016llx%016llx%016llx%016llx;00;00000000;00000000;00000000;%016zx;%.255s;01;01000004;"
+                         "0000000000000000;01;%.1023s",
+                         (unsigned long long)hash, (unsigned long long)~hash, (unsigned long long)(hash >> 7),
+                         (unsigned long long)(hash * 31), strlen(cls) < 255 ? strlen(cls) : size_t{255}, cls, data);
+        if (n < 0) return Sys::fail(d::EINVAL_);
+        size_t len = strlen(token) + 1;
+        if (!args[4] || !vm::range_in_guest(args[4], len)) return Sys::fail(d::EFAULT_);
+        memcpy(gp<char>(args[4]), token, len);
+        return Sys::ok();
+      }
       if (policy && strcmp(policy, "Sandbox") == 0) return Sys::ok();
       ILOG(kMissing, "__mac_syscall %s %u", policy ? policy : "?", call);
       return Sys::fail(d::ENOSYS_);
