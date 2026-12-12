@@ -20,7 +20,9 @@
 //    execve, and a file that is neither a Mach-O nor a script is ENOEXEC (apt runs apt-key, a
 //    shell script);
 //  - utimes and futimes read a struct timeval's 32-bit tv_usec, not the padding after it;
-//  - sysconf(_SC_NGROUPS_MAX) is XNU's 16, not -1 (apt sizes new gid_t[] with it).
+//  - sysconf(_SC_NGROUPS_MAX) is XNU's 16, not -1 (apt sizes new gid_t[] with it);
+//  - link makes the second name with the first's contents and mode, and EEXIST where the
+//    name is taken (on Android, where an app may make no hard link, by a copy: dpkg).
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <errno.h>
@@ -784,6 +786,29 @@ int main(int argc, char** argv) {
     int ok = ngroups == 16 && saved > 0 && job > 0 && n >= 1;
     printf("sysconf NGROUPS_MAX=%ld SAVED_IDS=%ld JOB_CONTROL=%ld getgroups=%d -> %s\n", ngroups, saved, job, n, ok ? "ok" : "FAIL");
     bad += !ok;
+  }
+
+  // link: dpkg's backups (status-old, FILE.dpkg-tmp).
+  {
+    const char *a = "/tmp/idroid_link_a", *b = "/tmp/idroid_link_b";
+    unlink(a), unlink(b);
+    int fd = open(a, O_WRONLY | O_CREAT | O_TRUNC, 0640);
+    int wrote = fd >= 0 && write(fd, "status\n", 7) == 7;
+    if (fd >= 0) close(fd);
+    int r1 = link(a, b), e1 = r1 ? errno : 0;
+    char buf[16] = {0};
+    fd = open(b, O_RDONLY);
+    ssize_t got = fd >= 0 ? read(fd, buf, sizeof buf - 1) : -1;
+    if (fd >= 0) close(fd);
+    struct stat st = {0};
+    stat(b, &st);
+    int r2 = link(a, b), e2 = r2 ? errno : 0;
+    int ok = wrote && r1 == 0 && got == 7 && !strcmp(buf, "status\n") && (st.st_mode & 0777) == 0640 &&
+             r2 == -1 && e2 == EEXIST;
+    printf("link: r1=%d (%d) read=%zd mode=%o again=%d (%d) -> %s\n", r1, e1, got, st.st_mode & 0777, r2, e2,
+           ok ? "ok" : "FAIL");
+    bad += !ok;
+    unlink(a), unlink(b);
   }
 
   printf(bad ? "FAILED\n" : "done\n");

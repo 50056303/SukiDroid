@@ -799,7 +799,25 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       bool isat = n == B_linkat;
       if ((e = at(isat ? static_cast<int64_t>(a[0]) : d::AT_FDCWD_, a[isat ? 1 : 0], true, hp)) ||
           (e = at(isat ? static_cast<int64_t>(a[2]) : d::AT_FDCWD_, a[isat ? 3 : 1], false, hp2))) { *out = Sys::fail(e); return true; }
-      *out = host(link(hp, hp2));
+      int r = link(hp, hp2);
+      if (r != 0 && (errno == EACCES || errno == EPERM)) {
+        // Android's SELinux lets an app make no hard link in its own data, where dpkg makes
+        // one of its status before writing it ("error creating new backup file
+        // '/Library/dpkg/status-old': Permission denied") and of each file it replaces. A
+        // copy of a regular file stands in: its contents, mode, owner and attributes, though
+        // not the same file from then on (what those links are made for does not mind).
+        int le = errno;
+        struct stat st;
+        if (lstat(hp, &st) == 0 && S_ISREG(st.st_mode)) {
+          if (lstat(hp2, &st) == 0) { *out = Sys::fail(d::EEXIST_); return true; }
+          e = clone_tree(hp, hp2, false);
+          ILOG(kLoad, "link %s -> %s: a copy (%d)", hp, hp2, e);
+          *out = e ? Sys::fail(e) : Sys::ok();
+          return true;
+        }
+        errno = le;
+      }
+      *out = host(r);
       return true;
     }
     case B_chmod_extended: {
