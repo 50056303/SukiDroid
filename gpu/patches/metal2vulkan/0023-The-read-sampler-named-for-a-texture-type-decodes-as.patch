@@ -1,0 +1,107 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: castorifet <fracturephigros@gmail.com>
+Date: Sat, 12 Dec 2026 09:55:39 +0000
+Subject: [PATCH] The read sampler named for a texture type decodes as the read
+ sampler
+
+The compiler of iOS 26.0 names the sampler a sampled texture's `read` uses for the texture's
+type: `air.get_read_sampler_texture_2d`, declared `ptr addrspace(2) ()` as
+`air.get_read_sampler` is, its result passed on to `air.read_texture_2d` in the same place.
+Core Animation's shaders use it (compute_average_luma, compute_apl, the tile_simd_blur
+kernels, the rim and brim outlines, the SDF passes, read_surf_frag), as does the wallpaper
+extension's VariableBlurrer::fallbackCopy. It stayed an unknown intrinsic, the pipeline was
+refused, and backboardd, which builds compute_average_luma when an app opens, aborted
+("Metal failed to build compute pipeline"), SpringBoard with it.
+
+`get_read_sampler_texture_<type>` decodes as SamplerOp::GetReadSampler, whose signature
+(`smp ()`) its declaration must match, and lowers as it does.
+SEMANTICS_VERSION 2427 (pipelines refused before are made).
+
+Test: known_families_decode_or_are_listed, the signature tables.
+
+iDroid: iOS 26.0 beta 1
+Upstream-Status: Pending
+Signed-off-by: castorifet <fracturephigros@gmail.com>
+---
+ .../metal2vulkan-air/src/intrinsics/families_tests.rs |  5 +++++
+ crates/metal2vulkan-air/src/intrinsics/texture.rs     | 11 +++++++++--
+ crates/metal2vulkan/src/cache/mod.rs                  |  2 +-
+ 3 files changed, 15 insertions(+), 3 deletions(-)
+
+diff --git a/crates/metal2vulkan-air/src/intrinsics/families_tests.rs b/crates/metal2vulkan-air/src/intrinsics/families_tests.rs
+index b3184fb0b9d4935d16f7443d4139ce55a7938548..72e8a55de1283f39e37ab04a7065440771a5ac12 100644
+--- a/crates/metal2vulkan-air/src/intrinsics/families_tests.rs
++++ b/crates/metal2vulkan-air/src/intrinsics/families_tests.rs
+@@ -497,6 +497,8 @@ const OBSERVED: &[(&str, &str)] = &[
+     ("air.get_channel_data_type_texture_1d_array", "i32 (p1)"),
+     ("air.get_channel_order_texture_3d", "i32 (p1)"),
+     ("air.get_read_sampler", "p2 ()"),
++    // The read sampler named for a texture type (iOS 26.0's Core Animation and wallpapers).
++    ("air.get_read_sampler_texture_2d", "p2 ()"),
+     // Derivatives and boolean reductions.
+     ("air.dfdx.v3f16", "v3f16 (v3f16)"),
+     ("air.fast_dfdy.f32", "f32 (f32)"),
+@@ -1201,6 +1203,7 @@ fn observed_declarations_decode() {
+         ("air.wg.barrier", "void (i32)"),
+         ("air.simd_sum.f32", "f16 (f16)"),
+         ("air.get_read_sampler", "p1 ()"),
++        ("air.get_read_sampler_texture_2d", "p2 (p1)"),
+     ] {
+         assert_eq!(declared(name, decl), DeclClass::Mismatch, "{name} {decl}");
+     }
+@@ -3078,6 +3081,7 @@ fn handles_are_typed_seeds() {
+     ));
+     for (name, want) in [
+         ("air.get_read_sampler", HandleKind::Sampler),
++        ("air.get_read_sampler_texture_2d", HandleKind::Sampler),
+         ("air.get_null_simdgroup_event", HandleKind::Event),
+         (
+             "air.get_null_intersection_function_table",
+@@ -3352,6 +3356,7 @@ fn known_families_decode_or_are_listed() {
+         "air.get_imageblock_width",
+         "air.get_imageblock_height",
+         "air.get_read_sampler",
++        "air.get_read_sampler_texture_2d",
+         "air.get_instance_count_instance_acceleration_structure",
+         "air.get_primitive_acceleration_structure_instance_acceleration_structure",
+         "air.get_data_pointer_instance_acceleration_structure",
+diff --git a/crates/metal2vulkan-air/src/intrinsics/texture.rs b/crates/metal2vulkan-air/src/intrinsics/texture.rs
+index 26565e1a2cd23fa884c3ea34d0379c48128562c3..854f0de4be60b84ee6465a560414a185c54f7429 100644
+--- a/crates/metal2vulkan-air/src/intrinsics/texture.rs
++++ b/crates/metal2vulkan-air/src/intrinsics/texture.rs
+@@ -1167,13 +1167,20 @@ impl Texture {
+ /// A sampler operation.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+ pub enum SamplerOp {
+-    /// `air.get_read_sampler`: `smp ()`, the sampler a sampled texture's `read` uses.
++    /// `air.get_read_sampler`: `smp ()`, the sampler a sampled texture's `read` uses. Also its
++    /// form named for a texture type, `air.get_read_sampler_texture_2d`: the same `smp ()`, which
++    /// the compiler of iOS 26 emits for a `read` of a texture declared `access::sample` (Core
++    /// Animation's `compute_average_luma`, its blurs and outlines, a wallpaper's blur), passed
++    /// on to `air.read_texture_2d` as the other's result is.
+     GetReadSampler,
+ }
+ 
+ impl SamplerOp {
+     pub(super) fn parse(rest: &str) -> Option<SamplerOp> {
+-        (rest == "get_read_sampler").then_some(SamplerOp::GetReadSampler)
++        let typed = rest
++            .strip_prefix("get_read_sampler_texture_")
++            .is_some_and(|ty| !ty.is_empty());
++        (rest == "get_read_sampler" || typed).then_some(SamplerOp::GetReadSampler)
+     }
+ 
+     /// The typed signature.
+diff --git a/crates/metal2vulkan/src/cache/mod.rs b/crates/metal2vulkan/src/cache/mod.rs
+index 5269245cf2d8f44cc3795fb87933964fd00ce529..20d0d53fd7e15d364c3e2c79c67ffd9af352497f 100644
+--- a/crates/metal2vulkan/src/cache/mod.rs
++++ b/crates/metal2vulkan/src/cache/mod.rs
+@@ -60,7 +60,7 @@ mod tests;
+ /// unchanged version, and its bless records the version. Independent of the crate's version and of
+ /// [`ARTIFACT_FORMAT_VERSION`]. The commit that bumps it says what changed; this comment keeps no
+ /// history.
+-pub const SEMANTICS_VERSION: u32 = 2426;
++pub const SEMANTICS_VERSION: u32 = 2427;
+ 
+ /// The byte-layout version of encoded artifacts (`CompiledFunction::to_bytes` and the
+ /// [`PipelineArtifact`] encodings). Every encoded artifact carries it, and a decode under another
