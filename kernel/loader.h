@@ -54,6 +54,7 @@ int grade_arm64(uint32_t cputype, uint32_t cpusubtype);
 
 // Where a Mach-O's arm64 code begins in its file: 0 for a thin one; for a fat one
 // (FAT_MAGIC or FAT_MAGIC_64) its slice of the highest grade_arm64, as XNU would choose.
+// (kern.grade_cputype stays lenient with unversioned arm64e: see bsd_sysctl.cpp.)
 // -1 where a fat file has none it can run.
 int64_t macho_slice(int fd);
 
