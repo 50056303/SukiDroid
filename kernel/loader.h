@@ -46,9 +46,15 @@ void rewrite_tpidrro(uint64_t addr, uint64_t len);
 // Maps an arm64/arm64e MH_EXECUTE, thin or fat (macho_slice). Returns 0 or a Darwin errno.
 int map_executable(const char* guest_path, Image* out);
 
+// XNU's grade_binary for an arm64 slice on this arm64e iPhone (bsd/dev/arm64/kern_machdep.c,
+// grade_arm64e_binary): arm64e of the current pointer-authentication ABI (versioned, version
+// 0) above arm64, of a later one below arm64 but runnable, and unversioned arm64e (iOS 13's
+// toolchains, "arm64e.old") not at all; arm64 v8 above arm64 all. 0: cannot run.
+int grade_arm64(uint32_t cputype, uint32_t cpusubtype);
+
 // Where a Mach-O's arm64 code begins in its file: 0 for a thin one; for a fat one
-// (FAT_MAGIC or FAT_MAGIC_64) its arm64e slice, else its arm64 one, as XNU's grade_binary
-// would choose on this host (kern.grade_cputype). -1 where a fat file has neither.
+// (FAT_MAGIC or FAT_MAGIC_64) its slice of the highest grade_arm64, as XNU would choose.
+// -1 where a fat file has none it can run.
 int64_t macho_slice(int fd);
 
 // Allocates the main thread's stack and writes KernelArgs:

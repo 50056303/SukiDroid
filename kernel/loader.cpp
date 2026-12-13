@@ -695,6 +695,18 @@ void rewrite_tpidrro(uint64_t addr, uint64_t len) {
   }
 }
 
+int grade_arm64(uint32_t cputype, uint32_t cpusubtype) {
+  if (cputype != 0x0100000C) return 0;  // CPU_TYPE_ARM64
+  switch (cpusubtype & 0x00FFFFFF) {    // without CPU_SUBTYPE_MASK (the ptrauth ABI bits)
+    case 2:                             // CPU_SUBTYPE_ARM64E
+      if (!(cpusubtype & 0x80000000)) return 0;          // CPU_SUBTYPE_PTRAUTH_ABI: unversioned
+      return ((cpusubtype >> 24) & 0xF) == 0 ? 12 : 11;  // the current ABI version, or later
+    case 1: return 9;                   // CPU_SUBTYPE_ARM64_V8
+    case 0: return 8;                   // CPU_SUBTYPE_ARM64_ALL
+  }
+  return 0;
+}
+
 int64_t macho_slice(int fd) {
   uint8_t h[8];
   if (pread(fd, h, sizeof h, 0) != sizeof h) return 0;
@@ -710,9 +722,10 @@ int64_t macho_slice(int fd) {
   for (uint32_t i = 0; i < n && i < 32; ++i) {
     uint8_t a[32];
     if (pread(fd, a, entry, 8 + static_cast<off_t>(i) * entry) != static_cast<ssize_t>(entry)) break;
-    if (be32(a) != 0x0100000C) continue;  // CPU_TYPE_ARM64
-    const uint32_t sub = be32(a + 4) & 0x00FFFFFF;
-    const int g = sub == 2 ? 3 : sub == 1 ? 2 : sub == 0 ? 1 : 0;  // arm64e, v8, all
+    // NewTerm's Cephei is fat with an unversioned arm64e slice ("arm64e.old"): XNU runs
+    // such an app as arm64, whose dyld then takes each library's arm64 slice; run as arm64e
+    // it could not load Cephei ("cpu type/subtype in slice (arm64e.old) does not match").
+    const int g = grade_arm64(be32(a), be32(a + 4));
     const int64_t off = wide ? static_cast<int64_t>((uint64_t(be32(a + 8)) << 32) | be32(a + 12)) : be32(a + 8);
     if (g > grade) grade = g, best = off;
   }

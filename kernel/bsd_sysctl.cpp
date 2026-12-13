@@ -12,6 +12,7 @@
 #include "commpage.h"
 #include "darwin.h"
 #include "identity.h"
+#include "loader.h"
 #include "log.h"
 #include "memobj.h"
 #include "proc.h"
@@ -325,14 +326,8 @@ Sys grade_cputype(const uint64_t* a) {
   if (!newp || a[5] != 2 * sizeof(int32_t)) return Sys::fail(d::EINVAL_);
   int32_t tuple[2];
   if (!copy_in(tuple, newp, sizeof tuple)) return Sys::fail(d::EFAULT_);
-  int32_t grade = 0;
-  if (tuple[0] == 0x0100000C) {  // CPU_TYPE_ARM64
-    switch (tuple[1] & 0x00FFFFFF) {  // without CPU_SUBTYPE_MASK (the ptrauth ABI bits)
-      case 2: grade = 12; break;  // CPU_SUBTYPE_ARM64E
-      case 1: grade = 9; break;   // CPU_SUBTYPE_ARM64_V8
-      case 0: grade = 8; break;   // CPU_SUBTYPE_ARM64_ALL
-    }
-  }
+  // As the loader grades a fat file's slices (loader.cpp).
+  int32_t grade = loader::grade_arm64(static_cast<uint32_t>(tuple[0]), static_cast<uint32_t>(tuple[1]));
   if (!oldlenp) return Sys::ok();
   uint64_t cap;
   if (!copy_in(&cap, oldlenp, sizeof cap)) return Sys::fail(d::EFAULT_);
