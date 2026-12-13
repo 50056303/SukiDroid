@@ -4,10 +4,13 @@ package main
 
 import (
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"testing"
+
+	"github.com/blacktop/go-plist"
 )
 
 // GiOS's tree becomes the iPhone's: root, product node, iPad-only properties gone.
@@ -136,5 +139,35 @@ func TestGestaltProductIDs(t *testing.T) {
 		if p.homeButton && (p.island || p.corner[1] != 0) {
 			t.Errorf("%s: a Home button, and rounded corners or an island", p.model)
 		}
+	}
+}
+
+// GiOS's default wallpaper is the Bokeh collection's first, in place of the link to the iPad's.
+func TestGiosDefaultWallpaper(t *testing.T) {
+	root := t.TempDir()
+	coll := filepath.Join(root, giosWallpaperCollection)
+	os.MkdirAll(coll, 0o755)
+	os.WriteFile(filepath.Join(coll, "WallpaperCollection.plist"), []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>identifier</key><string>BOKEH-ID</string>
+<key>order</key><array><integer>5010</integer><integer>5020</integer></array></dict></plist>`), 0o644)
+	w := filepath.Join(root, "Library/Wallpaper")
+	os.WriteFile(filepath.Join(w, "DefaultWallpapers~ipad.plist"), []byte("ipad"), 0o644)
+	if n, err := giosResources(root); err != nil || n != 2 {
+		t.Fatalf("%d linked, %v", n, err)
+	}
+	var d map[string]map[string]any
+	b, err := os.ReadFile(filepath.Join(w, "DefaultWallpapers~iphone.plist"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plist.Unmarshal(b, &d); err != nil || fmt.Sprint(d["default"]["wallpaperIdentifier"]) != "5010" ||
+		d["default"]["collectionIdentifier"] != "BOKEH-ID" {
+		t.Errorf("default wallpaper %v, %v", d, err)
+	}
+	if fi, _ := os.Lstat(filepath.Join(w, "DefaultWallpapers~iphone.plist")); fi.Mode()&os.ModeSymlink != 0 {
+		t.Error("still the link to the iPad's")
+	}
+	if b, _ := os.ReadFile(filepath.Join(w, "DefaultWallpapers~ipad.plist")); string(b) != "ipad" {
+		t.Error("the iPad's own changed")
 	}
 }

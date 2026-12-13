@@ -153,7 +153,10 @@ only for its idiom (`Collections~ipad.plist`, no `Collections.plist`): an iPhone
 the plain name found nothing, and PosterBoard stopped on it, so `fwprep install` links each
 `~ipad` file that has no plain twin to its plain name and its `~iphone` one (WallpaperKit reads
 `DefaultWallpapers~iphone.plist` by that name alone) (`linkPadResources`; a root made before
-gets what it lacks when its registry is made again). The iPad's tree
+gets what it lacks when its registry is made again). That default is not linked but written:
+the iPad's names iPadOS 17's wallpaper, made for 820 by 1180 points alone, which WallpaperKit
+will not show on an iPhone's panel, so GiOS's is the first of the Bokeh collection, drawn for
+any panel (`giosDefaultWallpaper`). The iPad's tree
 has a second display pipe too, for a USB-C display: IOMobileFramebuffer waits for a
 framebuffer of every pipe it counts, and the registry publishes the external ones of no device
 (an iPhone 15's has one as well), since ikernel drives one panel.

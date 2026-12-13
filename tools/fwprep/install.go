@@ -192,7 +192,7 @@ func install(args []string) error {
 
 	if *device == giosDevice {
 		// GiOS answers as an iPhone: the iPad's resources are an iPhone's too.
-		n, err := linkPadResources(*root)
+		n, err := giosResources(*root)
 		if err != nil {
 			return fmt.Errorf("GiOS's resources: %w", err)
 		}

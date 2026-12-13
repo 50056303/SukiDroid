@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/blacktop/go-plist"
 )
 
 // GiOS (Generic iOS): iPadOS 17.6.1 of an iPad (10th generation), run as an iPhone. What
@@ -266,4 +268,44 @@ func linkPadResources(root string) (int, error) {
 		return nil // a bundle's insides are walked too: its own ~ipad resources
 	})
 	return n, err
+}
+
+// The collection GiOS's default wallpaper is the first of: one of every idiom and size.
+const giosWallpaperCollection = "Library/Wallpaper/Collections/Bokeh.wallpaperCollection"
+
+// giosDefaultWallpaper makes GiOS's default wallpaper one an iPhone can show. WallpaperKit
+// takes it from DefaultWallpapers~iphone.plist, and the iPad's (linkPadResources links it
+// there) names iPadOS 17's, made for the iPad's 820 by 1180 points alone: finding no wallpaper
+// of the iPhone's size, it drew a black one. The Bokeh collection's are drawn for any panel.
+func giosDefaultWallpaper(root string) error {
+	b, err := os.ReadFile(filepath.Join(root, giosWallpaperCollection, "WallpaperCollection.plist"))
+	if err != nil {
+		return err
+	}
+	var c map[string]any
+	if _, err := plist.Unmarshal(b, &c); err != nil {
+		return err
+	}
+	id, _ := c["identifier"].(string)
+	order, _ := c["order"].([]any)
+	if id == "" || len(order) == 0 {
+		return fmt.Errorf("%s: no wallpaper", giosWallpaperCollection)
+	}
+	out, err := plist.Marshal(map[string]any{"default": map[string]any{
+		"wallpaperIdentifier": order[0], "collectionIdentifier": id}}, plist.XMLFormat)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(root, "Library/Wallpaper/DefaultWallpapers~iphone.plist")
+	os.Remove(path) // the link to the iPad's
+	return os.WriteFile(path, out, 0o644)
+}
+
+// giosResources makes GiOS's iPad resources an iPhone's: links, and a default wallpaper.
+func giosResources(root string) (int, error) {
+	n, err := linkPadResources(root)
+	if err != nil {
+		return n, err
+	}
+	return n, giosDefaultWallpaper(root)
 }

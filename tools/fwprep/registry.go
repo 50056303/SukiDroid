@@ -853,7 +853,7 @@ func registryCmd(args []string) error {
 		// older one linked is kept, and what it did not is linked now (gestalt.go).
 		if made {
 			if dt, _, terr := readDeviceTree(filepath.Join(*root, registryDir, registryTree)); terr == nil && giosTree(dt) {
-				n, err := linkPadResources(*root)
+				n, err := giosResources(*root)
 				if err != nil {
 					return err
 				}
