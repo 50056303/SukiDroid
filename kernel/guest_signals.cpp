@@ -73,10 +73,12 @@ struct Frame {
 };
 static_assert(offsetof(Frame, mctx) % 16 == 0);
 
-// A function pointer without its pointer-authentication signature, as a pc.
+// A function pointer without its pointer-authentication signature, as a pc: XPACLRI, a
+// hint (no pauth target needed to build it, a no-op on a core without), strips x30's.
 uint64_t strip(uint64_t p) {
-  asm volatile("xpaci %0" : "+r"(p));
-  return p;
+  register uint64_t lr asm("x30") = p;
+  asm volatile("hint #7" : "+r"(lr));
+  return lr;
 }
 
 // Enters the handler of sig: the registers as the call leaves them go into a frame below
