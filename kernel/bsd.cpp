@@ -1069,7 +1069,7 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
     case B_guarded_close_np:
     case B_close: case B_close_nocancel: {
       int fd = static_cast<int>(a[0]);
-      if (fd == kLogFd) return Sys::fail(d::EBADF_);
+      if (fd == kLogFd || proc::is_image_fd(fd)) return Sys::fail(d::EBADF_);
       if (fd >= 0) {
         kevent::fd_closed(fd);
         net_fd_closed(fd);
@@ -1107,7 +1107,7 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
     case B_dup: return host(dup(static_cast<int>(a[0])));
     case B_dup2: {
       int from = static_cast<int>(a[0]), to = static_cast<int>(a[1]);
-      if (to == kLogFd) return Sys::fail(d::EBADF_);
+      if (to == kLogFd || proc::is_image_fd(to)) return Sys::fail(d::EBADF_);
       if (from != to && to >= 0 && fcntl(from, F_GETFD) >= 0) {
         kevent::fd_closed(to);
         net_fd_closed(to);
@@ -1118,7 +1118,7 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
       int from = static_cast<int>(a[0]), to = static_cast<int>(a[1]), flags = static_cast<int>(a[2]);
       if (flags & ~(d::O_CLOEXEC_ | d::O_CLOFORK_)) return Sys::fail(d::EINVAL_);
       if (from == to) return Sys::fail(d::EINVAL_);
-      if (to == kLogFd) return Sys::fail(d::EBADF_);
+      if (to == kLogFd || proc::is_image_fd(to)) return Sys::fail(d::EBADF_);
       if (to >= 0 && fcntl(from, F_GETFD) >= 0) {
         kevent::fd_closed(to);
         net_fd_closed(to);

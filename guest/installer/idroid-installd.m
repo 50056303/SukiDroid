@@ -6,7 +6,7 @@
 // /private/var/mobile/Media/iDroidInbox/NAME (as NAME.part, renamed when whole), then writes
 // a byte to the FIFO .wake there. This daemon waits on that FIFO and installs every whole
 // entry of the inbox, oldest first; also when it starts, for what came while iOS was not
-// running. An entry is gone afterwards; an app that cannot be installed is said in an alert.
+// running. Tracked jobs report to Android. Other senders see failures in an iOS alert.
 //
 // How an app is installed: iOS 27's LaunchServices registers apps only for installd, and
 // installd checks the signature an app came with (an IPA's own, or none, does not pass).
@@ -14,7 +14,12 @@
 // its data container, and a rebuild of LaunchServices' database asks installd what is
 // installed: it reports the bundles of its containers, ours too, and they are registered
 // as user apps. Apps encrypted by the App Store (FairPlay) are refused: nothing here can
-// decrypt them.
+// decrypt them. Unsigned arm64 Mach-O binaries in the bundle are given an ad-hoc code
+// signature (LC_CODE_SIGNATURE), because dyld refuses unsigned code even though ikernel
+// accepts any signature. The main executables among them (the app's, its extensions') are
+// signed as a development signature would sign them, with a team and the entitlements
+// that make TEAM.BUNDLE_ID their keychain access group: securityd refuses keychain calls
+// from a client whose entitlements name no access group (errSecMissingEntitlement).
 //
 // A jailbroken root's apps (tools/fwprep/jailbreak.go) are in /Applications, as the system's
 // are: the file .rebuild-system in the inbox asks for LaunchServices' database to be made
@@ -34,6 +39,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "adhoc_sign.h"
+#import "install_transaction.h"
+#import "install_registration.h"
+
 @interface LSApplicationWorkspace : NSObject
 + (instancetype)defaultWorkspace;
 - (BOOL)_LSPrivateRebuildApplicationDatabasesForSystemApps:(BOOL)system internal:(BOOL)internal user:(BOOL)user;
@@ -52,6 +61,7 @@ extern SInt32 displayNotice(CFTimeInterval timeout, CFOptionFlags flags, CFURLRe
                                                   CFStringRef alertMessage, CFStringRef defaultButtonTitle)
     __asm__("_CFUserNotificationDisplayNotice");
 
+static NSString* const kTransactions = @"/private/var/mobile/Library/iDroidInstallTransactions";
 static NSString* const kInbox = @"/private/var/mobile/Media/iDroidInbox";
 // (Not in /var/run, which the boot makes anew: the app watches the directory.)
 static const char kHomeReady[] = "/private/var/idroid/home-ready";
@@ -123,14 +133,150 @@ static NSURL* container(NSString* cls, NSString* bundleID, NSError** err) {
   return [[NSClassFromString(cls) containerWithIdentifier:bundleID createIfNecessary:YES existed:&existed error:err] url];
 }
 
-// Installs the entry (a directory with Payload/X.app). Returns why not, or nil when it did.
-static NSString* installEntry(NSString* entry, NSString** name) {
+// Android stores a job record before publishing the payload. Preserve alerts for
+// older hosts and for files put into the inbox directly.
+static BOOL trackedInstall(NSString* entry) {
+  NSString* job = [@"/private/var/idroid/install-jobs" stringByAppendingPathComponent:entry.lastPathComponent];
+  return regularMarker(job);
+}
+
+static BOOL installReceipt(NSString* entry, NSString* stage, NSString* detail) {
+  NSString* dir = [kInbox stringByAppendingPathComponent:@".results"];
+  if (mkdir(dir.fileSystemRepresentation, 0700) && errno != EEXIST) return NO;
+  if (!realDirectory(dir)) return NO;
+  NSString* file = [dir stringByAppendingPathComponent:entry.lastPathComponent];
+  NSString* text = [NSString stringWithFormat:@"%@\n%@", stage, detail ?: @""];
+  return [text writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil];
+}
+
+// A crash after the receipt rename but before retiring the transaction leaves a completed job.
+static BOOL completedInstall(NSString* entry) {
+  NSString* dir = [kInbox stringByAppendingPathComponent:@".results"];
+  NSString* file = [dir stringByAppendingPathComponent:entry.lastPathComponent];
+  if (!realDirectory(dir) || !regularMarker(file)) return NO;
+  int fd = open(file.fileSystemRepresentation, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+  if (fd < 0) return NO;
+  char buf[32] = {0};
+  ssize_t n = read(fd, buf, sizeof buf - 1);
+  close(fd);
+  if (n <= 0) return NO;
+  return !strncmp(buf, "installed\n", 10) || !strncmp(buf, "invalid\n", 8) ||
+         !strncmp(buf, "failed\n", 7) || !strncmp(buf, "restored\n", 9);
+}
+
+// The team of the apps signed here, the prefix of their application identifiers and keychain
+// access groups. Fixed, so that an app keeps its keychain items across updates.
+static const char kSideloadTeam[] = "IDROIDAPPS";
+
+// The Info.plist of the bundle directory `dir` if it has one with a CFBundleIdentifier
+// (cached per directory), else nil.
+static NSDictionary* bundleInfo(NSString* dir, NSMutableDictionary<NSString*, id>* cache) {
+  id cached = cache[dir];
+  if (cached) return [cached isKindOfClass:NSDictionary.class] ? (NSDictionary*)cached : nil;
+  NSData* data = [NSData dataWithContentsOfFile:[dir stringByAppendingPathComponent:@"Info.plist"]];
+  NSDictionary* info = data ? [NSPropertyListSerialization propertyListWithData:data
+                                                                        options:NSPropertyListImmutable
+                                                                         format:NULL
+                                                                          error:nil] : nil;
+  id bid = [info isKindOfClass:NSDictionary.class] ? info[@"CFBundleIdentifier"] : nil;
+  BOOL ok = [bid isKindOfClass:NSString.class] && ((NSString*)bid).length > 0;
+  cache[dir] = ok ? info : NSNull.null;
+  return ok ? info : nil;
+}
+
+// Ad-hoc signs the Mach-O at `path` if it is unsigned. Its signing identifier is its parent
+// bundle's CFBundleIdentifier if an Info.plist sits beside it, otherwise its own name. The
+// main executable of an app or app extension bundle also gets the team and entitlements.
+static enum AdhocSignResult signBinary(NSString* path, NSMutableDictionary<NSString*, id>* cache) {
+  NSString* dir = path.stringByDeletingLastPathComponent;
+  NSDictionary* info = bundleInfo(dir, cache);
+  NSString* ident = info ? info[@"CFBundleIdentifier"] : path.lastPathComponent;
+  id exe = info[@"CFBundleExecutable"];
+  BOOL main = [exe isKindOfClass:NSString.class] && [exe isEqualToString:path.lastPathComponent] &&
+              ([dir.pathExtension isEqualToString:@"app"] || [dir.pathExtension isEqualToString:@"appex"]);
+  struct AdhocSignInfo sign = {ident.UTF8String, kSideloadTeam, NULL, 0, NULL, 0};
+  uint8_t *xml = NULL, *der = NULL;
+  if (main && !adhoc_app_entitlements(kSideloadTeam, ident.UTF8String, &xml, &sign.ents_xml_len, &der,
+                                      &sign.ents_der_len))
+    return ADHOC_SIGN_ERROR;
+  sign.ents_xml = xml;
+  sign.ents_der = der;
+  enum AdhocSignResult result = adhoc_sign_file_info(path.fileSystemRepresentation, &sign);
+  free(xml);
+  free(der);
+  if (main && result == ADHOC_SIGN_SIGNED)
+    NSLog(@"%@: signed with the keychain access group %s.%@", path.lastPathComponent, kSideloadTeam, ident);
+  return result;
+}
+
+static RegisterBundle const rebuildRegistration = ^BOOL(NSString* ident, NSString* path, BOOL required, NSDictionary* info) {
+  LSApplicationWorkspace* ws = [NSClassFromString(@"LSApplicationWorkspace") defaultWorkspace];
+  NSDate* t0 = [NSDate date];
+  BOOL rebuilt = [ws _LSPrivateRebuildApplicationDatabasesForSystemApps:YES internal:NO user:NO];
+  BOOL present = [ws applicationIsInstalled:ident];
+  NSLog(@"%@ LaunchServices rebuilt=%d present=%d in %.1f s", ident, rebuilt, present, -t0.timeIntervalSinceNow);
+  return rebuilt && (present ? path && registeredAt(ident, path, info) : !required);
+};
+
+static BOOL canRetireInstall(NSString* entry) {
+  if (regularMarker([entry stringByAppendingPathComponent:@".committed"])) return YES;
+  return absent([entry stringByAppendingPathComponent:@".previous"]) &&
+         (absent([entry stringByAppendingPathComponent:@".install.plist"]) ||
+          regularMarker([entry stringByAppendingPathComponent:@".rolled-back"]));
+}
+
+// Once the bundle is safe, retire the whole job in one rename. A crash while removing
+// the old files must not turn half a journal into a new installation on the next boot.
+static BOOL retireInstall(NSString* entry) {
+  if (!canRetireInstall(entry)) return NO;
+  NSString* trash = [kTransactions stringByAppendingPathComponent:
+      [@".retired-" stringByAppendingString:NSUUID.UUID.UUIDString]];
+  if (!moveAside(entry, trash)) return NO;
+  [NSFileManager.defaultManager removeItemAtPath:trash error:nil];
+  return YES;
+}
+
+static NSString* recoverInstall(NSString* entry, NSString** name, ReportInstall report) {
+  NSString* path = [entry stringByAppendingPathComponent:@".install.plist"];
+  NSDictionary* j = installDictionary(path);
+  NSString* ident = j[@"id"];
+  if (![ident isKindOfClass:NSString.class] || !ident.length) {
+    report(@"recovery", nil);
+    return @"Cannot read the installation journal.";
+  }
+  *name = ident;
+  BOOL previous = [j[@"old"] isKindOfClass:NSString.class] && [j[@"old"] length] > 0;
+  if (!regularMarker([entry stringByAppendingPathComponent:@".rolled-back"])) {
+    report(@"restoring", nil);
+    BOOL existed = NO;
+    NSURL* dir = [[NSClassFromString(@"MCMAppContainer") containerWithIdentifier:ident
+                      createIfNecessary:NO existed:&existed error:nil] url];
+    if (!dir || !restoreInstall(entry, j, dir.path, rebuildRegistration) || !markInstall(entry, @".rolled-back")) {
+      report(@"recovery", nil);
+      return @"Interrupted install. The installer will retry recovery on restart.";
+    }
+  }
+  report(previous ? @"restored" : @"failed", nil);
+  return previous ? @"Installation was interrupted. The previous app was restored." : @"Installation was interrupted.";
+}
+
+// Install or recover a claimed transaction. Only the daemon owns its journal and markers.
+static NSString* installEntry(NSString* entry, NSString** name, NSSet* blocked, BOOL* deferred, ReportInstall report) {
   NSFileManager* fm = NSFileManager.defaultManager;
-  NSString* payload = [entry stringByAppendingPathComponent:@"Payload"];
+  if (regularMarker([entry stringByAppendingPathComponent:@".committed"])) return nil;
+  if (!absent([entry stringByAppendingPathComponent:@".install.plist"]))
+    return recoverInstall(entry, name, report);
+  if (!absent([entry stringByAppendingPathComponent:@".previous"])) {
+    report(@"recovery", nil);
+    return @"Cannot recover the previous app without a journal.";
+  }
+  report(@"checking", nil);
+  NSString* payload = [entry stringByAppendingPathComponent:@"input/Payload"];
   NSArray* apps = [[fm contentsOfDirectoryAtPath:payload error:nil]
       filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"pathExtension == 'app'"]];
-  if (apps.count != 1) return @"The IPA file does not have one app in it.";
+  if (apps.count != 1 || !realDirectory(payload) || !appName(apps[0])) return @"The IPA file does not have one app in it.";
   NSString* app = [payload stringByAppendingPathComponent:apps[0]];
+  if (!realDirectory(app)) return @"Invalid application directory.";
   *name = [apps[0] stringByDeletingPathExtension];
   // Info.plist in either format, binary or XML (what some tools that decrypt an IPA write): the
   // file's bytes through the parser that takes both, and its own words where it takes neither.
@@ -142,43 +288,126 @@ static NSString* installEntry(NSString* entry, NSString** name) {
     return [NSString stringWithFormat:@"Its Info.plist cannot be read (%@).",
                                       why.localizedDescription ?: @"it is not a dictionary"];
   NSString* bundleID = info[@"CFBundleIdentifier"], *exe = info[@"CFBundleExecutable"];
-  if (![bundleID isKindOfClass:NSString.class] || ![exe isKindOfClass:NSString.class])
+  if (![bundleID isKindOfClass:NSString.class] || !bundleID.length || ![exe isKindOfClass:NSString.class] ||
+      !exe.length || ![exe isEqualToString:exe.lastPathComponent])
     return @"Its Info.plist has no bundle identifier or executable.";
+  if ([blocked containsObject:bundleID]) {
+    *deferred = YES;
+    report(@"waiting", nil);
+    return nil;
+  }
   id shown = info[@"CFBundleDisplayName"] ?: info[@"CFBundleName"];
   if ([shown isKindOfClass:NSString.class]) *name = shown;
   NSString* problem = executableProblem([app stringByAppendingPathComponent:exe]);
   if (problem) return problem;
   // What the Android side wrote is rw for its owner only: as an install leaves it.
+  // dyld refuses unsigned Mach-O binaries even though ikernel accepts any signature, so
+  // unsigned arm64 binaries (e.g. --no-codesign builds) get an ad-hoc signature here.
   chmod(app.fileSystemRepresentation, 0755);
-  for (NSString* rel in [fm enumeratorAtPath:app]) chmod([app stringByAppendingPathComponent:rel].fileSystemRepresentation, 0755);
+  NSArray<NSString*>* entries = [[fm enumeratorAtPath:app] allObjects];
+  NSMutableDictionary<NSString*, id>* infoCache = [NSMutableDictionary dictionary];
+  infoCache[app] = info;
+  unsigned signedCount = 0;
+  NSString* signError = nil;
+  for (NSString* rel in entries) {
+    @autoreleasepool {
+      NSString* full = [app stringByAppendingPathComponent:rel];
+      chmod(full.fileSystemRepresentation, 0755);
+      enum AdhocSignResult sr = signBinary(full, infoCache);
+      if (sr == ADHOC_SIGN_SIGNED) {
+        ++signedCount;
+      } else if (sr == ADHOC_SIGN_ERROR) {
+        NSLog(@"%@: failed to ad-hoc sign %@", bundleID, rel);
+        signError = [NSString stringWithFormat:@"Could not ad-hoc sign %@.", rel];
+        break;
+      }
+    }
+  }
+  if (signError) return signError;
+  if (signedCount > 0) NSLog(@"%@: ad-hoc signed %u unsigned Mach-O binaries", bundleID, signedCount);
 
+  report(@"moving", nil);
   NSError* err = nil;
   NSURL* bundle = container(@"MCMAppContainer", bundleID, &err);
   if (!bundle || !container(@"MCMAppDataContainer", bundleID, &err))
     return [NSString stringWithFormat:@"No container for it: %@", err.localizedDescription];
-  for (NSString* old in [fm contentsOfDirectoryAtPath:bundle.path error:nil])  // an update: its data stays
-    if ([old.pathExtension isEqualToString:@"app"]) [fm removeItemAtPath:[bundle.path stringByAppendingPathComponent:old] error:nil];
-  if (![fm moveItemAtPath:app toPath:[bundle.path stringByAppendingPathComponent:apps[0]] error:&err])
-    return err.localizedDescription;
-
   LSApplicationWorkspace* ws = [NSClassFromString(@"LSApplicationWorkspace") defaultWorkspace];
-  NSDate* t0 = [NSDate date];
-  [ws _LSPrivateRebuildApplicationDatabasesForSystemApps:YES internal:NO user:NO];
-  NSLog(@"%@ installed, LaunchServices rebuilt in %.1f s", bundleID, -t0.timeIntervalSinceNow);
-  return [ws applicationIsInstalled:bundleID] ? nil : @"LaunchServices did not register it.";
+  return replaceInstall(entry, bundle.path, bundleID, apps[0], [ws applicationIsInstalled:bundleID],
+                        info, rebuildRegistration, report);
 }
 
-// Installs every whole entry of the inbox, oldest first (names start with the time).
+// Preserve the original error across restarts, but never let a receipt skip journal recovery.
+static NSString* installAndReport(NSString* entry, NSString** name, NSSet* blocked, BOOL* deferred) {
+  BOOL tracked = trackedInstall(entry);
+  if (tracked && completedInstall(entry) && canRetireInstall(entry)) return nil;
+  __block NSString* stage = nil;
+  ReportInstall report = ^(NSString* state, NSString* detail) {
+    if ([state isEqual:stage]) return;
+    stage = state;
+    NSLog(@"%@ installation %@ %@", entry.lastPathComponent, state, detail ?: @"");
+    // Write the outcome once, with the full error returned by installEntry.
+    if (tracked && ![state isEqual:@"restored"] && ![state isEqual:@"failed"] && ![state isEqual:@"recovery"])
+      installReceipt(entry, state, detail);
+  };
+  NSString* why = installEntry(entry, name, blocked, deferred, report);
+  if (!tracked || *deferred) return why;
+  if (!why) stage = @"installed";
+  else if ([stage isEqual:@"checking"]) stage = @"invalid";
+  else if ([stage isEqual:@"moving"]) stage = @"failed";
+  if (why) NSLog(@"Cannot install %@: %@", *name, why);
+  // Fall back to the iOS alert when Android cannot see the failure.
+  return installReceipt(entry, stage, why) ? nil : why;
+}
+
+static void processClaim(NSString* entry, NSMutableSet* blocked) {
+  NSString* name = entry.lastPathComponent;
+  BOOL deferred = NO;
+  NSString* why = installAndReport(entry, &name, blocked, &deferred);
+  if (deferred) return;  // Leave the entire input intact for the next scan.
+  if (!retireInstall(entry)) {
+    NSString* journal = [entry stringByAppendingPathComponent:@".install.plist"];
+    NSString* ident = installDictionary(journal)[@"id"];
+    if ([ident isKindOfClass:NSString.class]) [blocked addObject:ident];
+  }
+  if (why) alert([NSString stringWithFormat:@"Cannot install “%@”", name], why);
+}
+
 static void scan(void) {
   NSFileManager* fm = NSFileManager.defaultManager;
+  if (mkdir(kTransactions.fileSystemRepresentation, 0700) != 0 && errno != EEXIST) return;
+  if (!realDirectory(kTransactions)) return;
+  NSMutableSet* blocked = [NSMutableSet set];
+  NSMutableArray* ready = [NSMutableArray array];
+  // Claimed jobs first. A recovery that fails holds back only updates of the same bundle ID.
+  NSArray* claims = [fm contentsOfDirectoryAtPath:kTransactions error:nil];
+  if (!claims) return;
+  for (NSString* n in [claims sortedArrayUsingSelector:@selector(compare:)]) {
+    NSString* entry = [kTransactions stringByAppendingPathComponent:n];
+    if (!realDirectory(entry)) continue;
+    if ([n hasPrefix:@".retired-"] && [[NSUUID alloc] initWithUUIDString:[n substringFromIndex:9]]) {
+      [fm removeItemAtPath:entry error:nil];
+    } else if (![n hasPrefix:@"."]) {
+      if (!absent([entry stringByAppendingPathComponent:@".install.plist"])) {
+        @autoreleasepool { processClaim(entry, blocked); }
+      } else if (realDirectory([entry stringByAppendingPathComponent:@"input"])) {
+        [ready addObject:entry];
+      } else {
+        rmdir(entry.fileSystemRepresentation);  // Empty wrapper left before the claim rename.
+      }
+    }
+  }
+  for (NSString* entry in ready) {
+    @autoreleasepool { processClaim(entry, blocked); }
+  }
   NSArray* names = [[fm contentsOfDirectoryAtPath:kInbox error:nil] sortedArrayUsingSelector:@selector(compare:)];
   for (NSString* n in names) {
     if ([n hasPrefix:@"."] || [n hasSuffix:@".part"]) continue;
     @autoreleasepool {
-      NSString* entry = [kInbox stringByAppendingPathComponent:n], *name = n;
-      NSString* why = installEntry(entry, &name);
-      [fm removeItemAtPath:entry error:nil];
-      if (why) alert([NSString stringWithFormat:@"Cannot install “%@”", name], why);
+      NSString* drop = [kInbox stringByAppendingPathComponent:n];
+      NSString* entry = [kTransactions stringByAppendingPathComponent:n];
+      // Never consume an old build's outstanding backup as a new inbox submission.
+      if (!absent([drop stringByAppendingPathComponent:@".previous"])) continue;
+      if (claimInstall(drop, entry)) processClaim(entry, blocked);
     }
   }
   NSString* rebuild = [kInbox stringByAppendingPathComponent:@".rebuild-system"];

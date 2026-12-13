@@ -41,6 +41,23 @@ trap::Sys kill(trap::Ctx& c, const uint64_t* a);
 trap::Sys getppid();
 // The guest path of a process's executable (false: no such process).
 bool path_of(int32_t pid, char* out, size_t cap);
+// The file a process's executable was mapped from at exec. XNU ties a process's code
+// signature to that file (its vnode), not to whatever its path names later: an app
+// reinstalled while it runs keeps the old build's signature until it exits. The process
+// holds a host descriptor on the file (fd, in host process host_pid; -1: none), so another
+// process can still read it once the path names another file. ino 0: not known (the
+// process has not entered an image yet).
+struct ExecImage {
+  uint64_t dev, ino, size;
+  int64_t mtime_ns;
+  int32_t host_pid;
+  int32_t fd;
+};
+// The guest path and the image of a process's executable (false: no such process).
+bool image_of(int32_t pid, char* path, size_t cap, ExecImage* out);
+// Whether fd is the descriptor this process holds on its executable: the guest's close,
+// dup2 and spawn file actions leave it alone.
+bool is_image_fd(int fd);
 int32_t ppid_of(int32_t pid);
 // launchd's process group (and session), which every process is in unless it, or its
 // spawner, made another (setpgid, setsid, POSIX_SPAWN_SETPGROUP / SETSID).

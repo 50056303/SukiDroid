@@ -167,6 +167,12 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
+      - name: Installer transaction tests (macOS)
+        run: |
+          mkdir -p build/host
+          xcrun --sdk macosx clang -Wall -fobjc-arc -framework Foundation \
+            tests/guest/installtxn.m -o build/host/install-transaction
+          build/host/install-transaction
       - name: Guest tests (arm64e, iOS SDK)
         run: |
           scripts/build-guest.sh

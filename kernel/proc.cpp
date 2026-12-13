@@ -11,8 +11,9 @@
 
 #include <fcntl.h>
 #include <signal.h>
-#include <sys/wait.h>
 #include <sys/prctl.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <atomic>
@@ -75,6 +76,7 @@ struct Proc {
   uint32_t execs;                 // EVFILT_PROC: images entered (NOTE_EXEC)
   uint32_t forks;                 // children created (NOTE_FORK)
   char path[256];
+  ExecImage image;                // the file the executable was mapped from (see proc.h)
   char comm[17];                  // the executable's name (p_comm, MAXCOMLEN), from its full path
   Cred cred;                      // inherited by spawned children
   uint32_t persona;               // kNoPersona, or the persona it was spawned into (inherited)
@@ -99,6 +101,34 @@ Table* g;
 int g_self = 0;  // slot (== task) of this process
 
 Proc& self() { return g->procs[g_self]; }
+
+// This process's host descriptor on its executable (ExecImage::fd), at a number the guest
+// does not reach (its descriptors stay below 1024). A fork's child inherits it with the image.
+constexpr int kImageFdFloor = 2000;
+int g_image_fd = -1;
+
+// At exec: holds the executable at guest path `gpath` open and records which file it is,
+// for csops to read its signature from that file for as long as the process runs.
+void hold_image(const char* gpath) {
+  ExecImage img = {};
+  img.host_pid = getpid();
+  img.fd = -1;
+  char hp[path::kMax];
+  int fd = path::resolve(gpath, true, hp) == 0 ? open(hp, O_RDONLY | O_CLOEXEC) : -1;
+  struct stat st;
+  if (fd >= 0 && fstat(fd, &st) == 0) {
+    img.dev = st.st_dev;
+    img.ino = st.st_ino;
+    img.size = static_cast<uint64_t>(st.st_size);
+    img.mtime_ns = static_cast<int64_t>(st.st_mtim.tv_sec) * 1000000000 + st.st_mtim.tv_nsec;
+    img.fd = fcntl(fd, F_DUPFD_CLOEXEC, kImageFdFloor);
+  }
+  if (fd >= 0) close(fd);
+  if (g_image_fd >= 0) close(g_image_fd);
+  g_image_fd = img.fd;
+  shm::Hold h(g->lock);
+  self().image = img;
+}
 
 // p_comm as XNU sets it at exec: the last component of the full path, before `path` may
 // cut it off.
@@ -351,6 +381,7 @@ void exec_image(const char* path_in, const char* const* argv_in, const char* con
   snprintf(g_exe_path, 1024, "%s", path_buf);
   snprintf(self().path, sizeof self().path, "%s", path_buf);
   set_comm(self(), path_buf);
+  hold_image(path_buf);
   {
     // The host thread name shows the guest program in ps/top (15 characters).
     const char* base = strrchr(path_buf, '/');
@@ -680,7 +711,13 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
       int type, fd;
       memcpy(&type, act, 4);
       memcpy(&fd, act + 4, 4);
-      if (type == 2) { int nfd; memcpy(&nfd, act + 8, 4); if (nfd >= 0 && nfd < 1024) keep[nfd] = true; }
+      if (type >= 0 && type <= 3 && is_image_fd(fd)) continue;  // the executable's, not the guest's
+      if (type == 2) {
+        int nfd;
+        memcpy(&nfd, act + 8, 4);
+        if (is_image_fd(nfd)) continue;
+        if (nfd >= 0 && nfd < 1024) keep[nfd] = true;
+      }
       else if (fd >= 0 && fd < 1024 && type != 1) keep[fd] = true;
       switch (type) {
         case 0: {  // OPEN
@@ -748,6 +785,7 @@ trap::Sys fork() {
     memcpy(p.container, self().container, sizeof p.container);
     p.task = slot;
     snprintf(p.path, sizeof p.path, "%s", self().path);
+    p.image = self().image;  // the same image, and the descriptor on it is inherited
     memcpy(p.comm, self().comm, sizeof p.comm);
     self().forks++;
     shm::wake_all(&g->events);
@@ -1135,6 +1173,18 @@ bool path_of(int32_t pid, char* out, size_t cap) {
   if (out && cap) snprintf(out, cap, "%s", p->path);
   return true;
 }
+
+bool image_of(int32_t pid, char* path, size_t cap, ExecImage* out) {
+  shm::Hold h(g->lock);
+  Proc* p = by_pid(pid);
+  if (!p) return false;
+  if (path && cap) snprintf(path, cap, "%s", p->path);
+  *out = p->image;
+  out->host_pid = p->host_pid;  // a fork's child holds the descriptor its parent did
+  return true;
+}
+
+bool is_image_fd(int fd) { return fd >= 0 && fd == g_image_fd; }
 
 int32_t ppid_of(int32_t pid) {
   shm::Hold h(g->lock);
