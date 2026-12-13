@@ -151,7 +151,10 @@ the iPad's own properties), the iPhone 14 Pro Max by default, and
 shown for GiOS alone, which restarts iOS to take it. An iPad's firmware names some resources
 only for its idiom (`Collections~ipad.plist`, no `Collections.plist`): an iPhone looking for
 the plain name found nothing, and PosterBoard stopped on it, so `fwprep install` links each
-`~ipad` file that has no plain twin to its plain name (`linkPadResources`).
+`~ipad` file that has no plain twin to its plain name (`linkPadResources`). The iPad's tree
+has a second display pipe too, for a USB-C display: IOMobileFramebuffer waits for a
+framebuffer of every pipe it counts, and the registry publishes the external ones of no device
+(an iPhone 15's has one as well), since ikernel drives one panel.
 
 GiOS's root, firmware and logs are under `files/gios/`. It draws on the CPU: its GPU is an
 A14's, which the GPU's host does not answer for.

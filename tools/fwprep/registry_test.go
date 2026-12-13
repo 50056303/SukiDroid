@@ -282,3 +282,33 @@ func TestMotionServicesAreThePhonesAlone(t *testing.T) {
 		t.Errorf("watch: %d motion services, want none", n)
 	}
 }
+
+// One panel: an external display pipe is not published, the panel's is, with its framebuffer.
+func TestExternalDisplayPipeDropped(t *testing.T) {
+	node := func(name, deviceType string) *dtNode {
+		n := &dtNode{props: []dtProp{{name: "name", value: cbytes(name)}}}
+		if deviceType != "" {
+			n.props = append(n.props, dtProp{name: "device_type", value: cbytes(deviceType)})
+		}
+		return n
+	}
+	armio := node("arm-io", "")
+	armio.children = []*dtNode{node("disp0", "display-subsystem"), node("dispext0", "ext-display-subsystem")}
+	dt := node("device-tree", "")
+	dt.children = []*dtNode{armio}
+	if got := extDisplayPipes(dt); !slices.Equal(got, []string{"dispext0"}) {
+		t.Fatalf("external pipes %q", got)
+	}
+	var names []string
+	var walk func(n *regNode)
+	walk = func(n *regNode) {
+		names = append(names, n.name)
+		for _, c := range n.children {
+			walk(c)
+		}
+	}
+	walk(buildRegistry(dt, false))
+	if slices.Contains(names, "dispext0") || !slices.Contains(names, "disp0") {
+		t.Errorf("registry nodes %q", names)
+	}
+}

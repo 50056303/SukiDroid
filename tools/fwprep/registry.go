@@ -360,6 +360,24 @@ func cameraServices(id *ids) []*regNode {
 	}
 }
 
+// extDisplayPipes names the tree's external display pipes (device_type ext-display-subsystem).
+func extDisplayPipes(dt *dtNode) []string {
+	var names []string
+	var walk func(n *dtNode)
+	walk = func(n *dtNode) {
+		if t, _ := n.prop("device_type"); cstr(t) == "ext-display-subsystem" {
+			if name, ok := n.prop("name"); ok {
+				names = append(names, cstr(name))
+			}
+		}
+		for _, c := range n.children {
+			walk(c)
+		}
+	}
+	walk(dt)
+	return names
+}
+
 func buildRegistry(dt *dtNode, camera bool) *regNode {
 	id := &ids{0x100000100}
 	deviceFills, deviceAdded = nil, phoneAdded
@@ -499,6 +517,14 @@ func buildRegistry(dt *dtNode, camera bool) *regNode {
 	// job and the telephony stack answers as on a Wi-Fi-only device, instead of waiting
 	// for a baseband that never boots.
 	drop(tree, "baseband")
+	// One panel: IOMobileFramebuffer counts arm-io's display pipes (device_type
+	// display-subsystem and ext-display-subsystem) and waits for a framebuffer of each. There
+	// is disp0's alone, and with an external pipe in the tree (an iPad's or an iPhone 15's
+	// USB-C display) whatever enumerated the displays waited 30 s for the other, longer than a
+	// poster extension may take to start: GiOS's wallpaper stayed black.
+	for _, name := range extDisplayPipes(dt) {
+		drop(tree, name)
+	}
 	// Display: the framebuffer service sits on the DeviceTree's display pipe (disp0), where
 	// IOMobileFramebuffer.framework looks for device_type and the panel properties.
 	if disp0 := find(tree, "disp0"); disp0 != nil {
@@ -692,7 +718,7 @@ func makeRegistry(devicetree, out string, camera bool) error {
 
 // Bump whenever what buildRegistry makes changes: a root made before is made again at its
 // next boot (refreshRegistry).
-const registryVersion = "6\n"
+const registryVersion = "7\n"
 
 // The same for what buildRegistry makes of a watch's tree alone, so that a change there makes
 // the watches' registries again and leaves the phones' (which keep no tree to make one from
@@ -741,7 +767,7 @@ func refreshRegistry(root, tree string) (bool, error) {
 		return false, fmt.Errorf("read retained device tree: %w", keptErr)
 	}
 	switch string(stamp) {
-	case "", "1\n", "2\n", "3\n", "4\n", "5\n":
+	case "", "1\n", "2\n", "3\n", "4\n", "5\n", "6\n":
 		return true, migrateRegistry(dir)
 	default:
 		return false, fmt.Errorf("cannot migrate registry version %q without its device tree", stamp)
