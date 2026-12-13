@@ -27,7 +27,8 @@ import java.io.InputStream;
 /**
  * The app's settings: what the launcher's shortcut opens (a long press on the app's icon,
  * res/xml/shortcuts.xml). Checking for a new version (UpdateCheck), the device, iOS's panel
- * (DisplaySettings), its Liquid Glass design (FeatureFlags), a jailbreak (Jailbreak), the
+ * (DisplaySettings), its Liquid Glass design (FeatureFlags), a jailbreak (Jailbreak), IPA
+ * files to install and the installations so far (InstallActivity, InstallHistory), the
  * app's colours (Palette), reporting a problem on GitHub, about the app, and the licenses.
  * A task of its own (AndroidManifest.xml), so that opening it leaves iOS's where it is.
  */
@@ -93,6 +94,13 @@ public final class SettingsActivity extends Activity {
         }
         if (Build.VERSION.SDK_INT >= 33) takeBack();
         render();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int request, int result, android.content.Intent data) {
+        super.onActivityResult(request, result, data);
+        InstallActivity.picked(this, request, result, data);  // IPA files picked (Install IPA)
     }
 
     @Override
@@ -175,6 +183,11 @@ public final class SettingsActivity extends Activity {
                         offerRestart();
                     });
             row(g, getString(R.string.settings_jailbreak), jailbreakSummary(), v -> go(Page.JAILBREAK));
+            g = group(getString(R.string.settings_apps));
+            row(g, getString(R.string.ipa_pick), getString(R.string.ipa_pick_detail, Device.current(this).name),
+                    v -> InstallActivity.pick(this));
+            row(g, getString(R.string.ipa_history), getString(R.string.ipa_history_detail),
+                    v -> { Installer.recover(this); InstallHistory.show(this); });
         }
         g = group(getString(R.string.settings_look));
         row(g, getString(R.string.settings_theme), themeName(Palette.theme(this)), v -> chooseTheme());

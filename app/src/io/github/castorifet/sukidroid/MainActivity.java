@@ -85,6 +85,7 @@ public final class MainActivity extends Activity {
         followDisplaySettings();
         if (Build.VERSION.SDK_INT >= 34) followBackGestures();
         else if (Build.VERSION.SDK_INT >= 33) takeBack();
+        if (!watch) Installer.recover(this);  // IPA jobs an earlier run left half done
         if (savedInstanceState == null) Installer.handle(this, getIntent());  // IPA files (InstallActivity)
         UpdateCheck.onLaunch(this);  // a newer release on GitHub: offered in a dialog
     }

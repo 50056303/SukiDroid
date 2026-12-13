@@ -73,6 +73,15 @@ jobs:
         run: scripts/build.sh
       - name: Host tests
         run: scripts/test-host.sh build
+      - name: Java unit tests
+        run: |
+          mkdir -p build/host/java-classes
+          javac --release 8 -Xlint:all -Xlint:-options -d build/host/java-classes \
+            app/src/io/github/castorifet/sukidroid/InstallJobs.java tests/host/InstallJobsTest.java
+          java -cp build/host/java-classes io.github.castorifet.sukidroid.InstallJobsTest
+          javac --release 8 -Xlint:all -Xlint:-options -d build/host/java-classes \
+            app/src/io/github/castorifet/sukidroid/IpaSpace.java tests/host/IpaSpaceTest.java
+          java -cp build/host/java-classes io.github.castorifet.sukidroid.IpaSpaceTest
       # The base's ikernel, for the comparison of the two (the guest job). A pull request is
       # checked out merged into its target branch, whose commit is the merge's first parent.
       - name: ikernel of the base

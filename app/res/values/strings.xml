@@ -122,6 +122,11 @@
     <string name="ipa_no_space">Not enough storage: %1$s needed, %2$s free.</string>
     <string name="ipa_phone_only">Apps are installed on the iPhone: switch to it in Settings first.</string>
     <string name="ipa_read_failed">Could not read %1$s.</string>
+    <string name="ipa_pick">Install IPA</string>
+    <string name="ipa_pick_detail">Choose .ipa files on this phone to install on the %1$s</string>
+    <string name="ipa_no_picker">No file picker available.</string>
+    <string name="ipa_invalid_selection">Cannot read the selection. Choose a local IPA file.</string>
+    <string name="ipa_storage_full">Storage filled up while unpacking the IPA. Free space and try again.</string>
 
     <string name="local_open">Open local IPSW</string>
     <string name="local_install">Preparing from local IPSW</string>
@@ -180,6 +185,7 @@
     <string name="settings_solarium_on">On: iOS\'s own design</string>
     <string name="settings_solarium_off">Off: the design before Liquid Glass, from the next start</string>
     <string name="settings_jailbreak">Jailbreak</string>
+    <string name="settings_apps">Apps</string>
     <string name="settings_look">Look</string>
     <string name="settings_theme">Theme</string>
     <string name="theme_pink">Pink ♡</string>

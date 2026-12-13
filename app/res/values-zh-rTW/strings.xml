@@ -119,6 +119,11 @@
     <string name="ipa_no_space">儲存空間不足：需要 %1$s，可用 %2$s。</string>
     <string name="ipa_phone_only">App 只能安裝到 iPhone：請先在設定中切換到 iPhone。</string>
     <string name="ipa_read_failed">無法讀取 %1$s。</string>
+    <string name="ipa_pick">安裝 IPA</string>
+    <string name="ipa_pick_detail">從這支手機選擇 .ipa 檔案，安裝到 %1$s</string>
+    <string name="ipa_no_picker">無法開啟系統的檔案選擇器。</string>
+    <string name="ipa_invalid_selection">無法讀取所選的檔案，請重新選擇本機的 IPA 檔案。</string>
+    <string name="ipa_storage_full">解開 IPA 時儲存空間已滿。請釋放空間後再試一次。</string>
 
     <string name="local_open">開啟本地 IPSW</string>
     <string name="local_install">正在從本地 IPSW 準備系統</string>
@@ -176,6 +181,7 @@
     <string name="settings_solarium_on">開啟：iOS 原本的設計</string>
     <string name="settings_solarium_off">關閉：液態玻璃之前的舊介面，下次啟動起生效</string>
     <string name="settings_jailbreak">越獄</string>
+    <string name="settings_apps">App</string>
     <string name="settings_look">外觀</string>
     <string name="settings_theme">主題</string>
     <string name="theme_pink">粉紅色 ♡</string>

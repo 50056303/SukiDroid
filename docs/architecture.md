@@ -200,11 +200,21 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   bootstrap and runs `fwprep jailbreak` with iOS shut down) are described under fwprep above.
   *Look* (`Palette.java`) themes the app's own screens: pink by default, pink in the dark, or
   the classic dark.
-- **IPA installer (`InstallActivity.java`, `Installer.java`, `guest/installer/`).** Sharing
-  or opening an `.ipa` with iDroid ("Install in iOS") unpacks the `.app` into an inbox in
-  the root; the guest daemon `dev.idroid.installd` (`guest/installer/idroid-installd.m`)
-  creates its containers, moves it in, and triggers an app database rebuild so it appears on
-  the last Home Screen page. Only unencrypted apps run (App Store downloads are encrypted).
+- **IPA installer (`InstallActivity.java`, `Installer.java`, `InstallJobs.java`,
+  `InstallHistory.java`, `IpaSpace.java`, `guest/installer/`), from upstream iDroid.**
+  Sharing or opening an `.ipa` with SukiDroid ("Install in iOS"), or *Install IPA* in the
+  settings, unpacks the `.app` into an inbox in the iPhone's root (checking the storage it
+  needs before and while it does), as a job whose record the app keeps; the guest daemon
+  `dev.idroid.installd` (`guest/installer/idroid-installd.m`) creates its containers, moves it
+  in, and rebuilds LaunchServices' database so it appears on the last Home Screen page. It
+  gives unsigned arm64 Mach-Os an ad-hoc signature (`adhoc_sign.h`; an app's and its
+  extensions' main executables with the team `IDROIDAPPS` and its keychain access group,
+  which securityd asks for), and an update is a transaction (`install_transaction.h`): the
+  previous app comes back where the new one cannot be registered, also after an
+  interruption. Its receipts show in *IPA installation history* (progress, result, reason).
+  `csops` answers for the file a process was started from, which an update replaces at its
+  path (`proc::ExecImage`). `scripts/install-ipa.sh` puts an IPA there from a computer over
+  adb. Only unencrypted apps run (App Store downloads are encrypted).
 
 ## Guest networking
 
