@@ -10,11 +10,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
 /**
- * The devices this app can be: an iPhone, as always, the same iPhone on iOS 26.0 beta 1, or
- * an Apple Watch. Each has its own firmware (one build, for one model; tools/fwprep/install.go
- * has the same members) and its own place under files/: the phone's is files/ itself, where
- * it always was, iOS 26's files/ios26/, the watch's files/watch/. One runs at a time; the
- * settings choose which (the file files/device names it, model/build, absent for the phone).
+ * The devices this app can be: an iPhone, as always, the same iPhone on iOS 26.0 beta 1, GiOS
+ * (Generic iOS: an iPad (10th generation)'s iPadOS 17.6.1 run as an iPhone, the iPhone 14 Pro
+ * Max unless the settings choose another: Gestalt), or an Apple Watch. Each has its own
+ * firmware (one build, for one model; tools/fwprep/install.go has the same members) and its own
+ * place under files/: the phone's is files/ itself, where it always was, iOS 26's files/ios26/,
+ * GiOS's files/gios/, the watch's files/watch/. One runs at a time; the settings choose which
+ * (the file files/device names it, model/build, absent for the phone).
  */
 enum Device {
     PHONE("iPhone14,7", "iPhone 14", "iOS", "27.2.1", "24B156", null,
@@ -34,6 +36,19 @@ enum Device {
             new long[] {51159L, 1845493760L, 7381975040L},
             new long[] {12_300_000_000L, 5_800_000_000L, 1_400_000_000L, 10_000_000L, 300_000_000L},
             45_000_000_000L, 1170f / 2532f, 1170),
+    /**
+     * GiOS: iPadOS 17.6.1 (21G101) of an iPad (10th generation, Wi-Fi), as an iPhone. Its OS
+     * cryptex is deflated in the IPSW (inflated as it is downloaded); its System volume is a
+     * UDIF image. It draws on the CPU: its GPU is an A14's, which the GPU's host does not answer.
+     */
+    GIOS("iPad13,18", "GiOS", "Generic iOS", "17.6.1", "21G101", "gios",
+            "https://updates.cdn-apple.com/2024SummerFCS/fullrestores/062-69695/5D5F482B-22EA-46D7-84FA-3617C04819E0/"
+                    + "iPad_Fall_2022_17.6.1_21G101_Restore.ipsw",
+            7640754121L,
+            new String[] {"Firmware/all_flash/DeviceTree.j271ap.im4p", "090-92647-102.dmg", "090-92854-098.dmg"},
+            new long[] {37958L, 1366393150L, 5782624807L},
+            new long[] {6_700_000_000L, 4_200_000_000L, 1_400_000_000L, 10_000_000L, 300_000_000L},
+            32_000_000_000L, 1290f / 2796f, 1290),
     /** Apple Watch Series 9, 41 mm. Its firmware has no OS cryptex: the shared cache is on the System volume. */
     WATCH("Watch7,1", "Apple Watch Series 9", "watchOS", "27.2", "24S118", "watch",
             "https://updates.cdn-apple.com/2026FallFCS/fullrestores/142-48899/8300757E-0764-4393-ACB8-F3B486BF7D19/"
@@ -79,12 +94,15 @@ enum Device {
         this.panelWidth = panelWidth;
     }
 
-    /** Whether this is an iPhone (on whichever of its systems): the guide's device, with its apps. */
+    /**
+     * Whether this is an iPhone (on whichever of its systems, GiOS's iPad as one too): the
+     * guide's device, with its apps, its display settings, its jailbreak.
+     */
     boolean phone() {
-        return model.startsWith("iPhone");
+        return model.startsWith("iPhone") || this == GIOS;
     }
 
-    /** The name with the system, where two devices are the same model ("iPhone 14 (iOS 26.0 beta 1)"). */
+    /** The name with the system, where two devices are the same model ("iPhone 14 (iOS 26.0 beta 1)", "GiOS (Generic iOS 17.6.1)"). */
     String fullName() {
         return name + " (" + system + " " + version + ")";
     }

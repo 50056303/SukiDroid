@@ -185,6 +185,8 @@
     <string name="settings_solarium_on">On: iOS\'s own design</string>
     <string name="settings_solarium_off">Off: the design before Liquid Glass, from the next start</string>
     <string name="settings_jailbreak">Jailbreak</string>
+    <string name="settings_gestalt">MobileGestalt</string>
+    <string name="gestalt_failed">Could not change the iPhone: %1$s</string>
     <string name="settings_apps">Apps</string>
     <string name="settings_look">Look</string>
     <string name="settings_theme">Theme</string>

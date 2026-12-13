@@ -183,6 +183,8 @@ public final class SettingsActivity extends Activity {
                         offerRestart();
                     });
             row(g, getString(R.string.settings_jailbreak), jailbreakSummary(), v -> go(Page.JAILBREAK));
+            if (Device.current(this) == Device.GIOS)  // GiOS alone answers as another iPhone
+                row(g, getString(R.string.settings_gestalt), Gestalt.current(this).name, v -> chooseGestalt());
             g = group(getString(R.string.settings_apps));
             row(g, getString(R.string.ipa_pick), getString(R.string.ipa_pick_detail, Device.current(this).name),
                     v -> InstallActivity.pick(this));
@@ -639,6 +641,49 @@ public final class SettingsActivity extends Activity {
                     if (all[which] == now) return;
                     Palette.setTheme(this, all[which]);
                     recreate();  // the page stays (onSaveInstanceState)
+                })
+                .show();
+    }
+
+    /**
+     * GiOS's iPhone (Gestalt): the 24 from iPhone XR to iPhone 15 Pro Max. fwprep makes the
+     * root that iPhone's, which holds from iOS's next start.
+     */
+    private void chooseGestalt() {
+        Gestalt.Model now = Gestalt.current(this);
+        String[] names = new String[Gestalt.MODELS.length];
+        int at = 0;
+        for (int i = 0; i < names.length; i++) {
+            Gestalt.Model m = Gestalt.MODELS[i];
+            names[i] = m.name + "  ·  " + m.width + " × " + m.height + " @" + m.scale + "x";
+            if (m == now) at = i;
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.settings_gestalt)
+                .setSingleChoiceItems(names, at, (d, which) -> {
+                    d.dismiss();
+                    Gestalt.Model m = Gestalt.MODELS[which];
+                    if (m == now) return;
+                    final android.content.Context app = getApplicationContext();
+                    new Thread(() -> {
+                        String error = null;
+                        try {
+                            Gestalt.choose(app, m);
+                        } catch (java.io.IOException e) {
+                            error = e.getMessage();
+                        }
+                        final String why = error;
+                        runOnUiThread(() -> {
+                            if (isFinishing() || isDestroyed()) return;
+                            if (why != null) {
+                                android.widget.Toast.makeText(this, getString(R.string.gestalt_failed, why),
+                                        android.widget.Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            go(Page.MAIN);
+                            offerRestart();
+                        });
+                    }, "gestalt").start();
                 })
                 .show();
     }

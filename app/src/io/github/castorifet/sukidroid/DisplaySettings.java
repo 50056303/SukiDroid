@@ -202,20 +202,32 @@ final class DisplaySettings {
         return args;
     }
 
+    /**
+     * The firmware's own panel, {width, height, scale}: the iPhone 14's, or on GiOS the iPhone
+     * its MobileGestalt answers as (Gestalt), whose panel fwprep gives its identity.
+     */
+    private static int[] firmwarePanel(Context c) {
+        if (Device.current(c) == Device.GIOS) {
+            Gestalt.Model m = Gestalt.current(c);
+            return new int[] {m.width, m.height, m.scale};
+        }
+        return new int[] {Resolution.NATIVE.width, Resolution.NATIVE.height, 3};
+    }
+
     /** The panel as the settings describe it: "1170 × 2532 @3x". */
     static String describe(Context c) {
-        int[] p = panel(c);
+        int[] p = panel(c), f = firmwarePanel(c);
         int s = scale(c);
-        int w = p != null ? p[0] : Resolution.NATIVE.width, h = p != null ? p[1] : Resolution.NATIVE.height;
-        return String.format(Locale.ROOT, "%d × %d @%dx", w, h, s != 0 ? s : 3);
+        int w = p != null ? p[0] : f[0], h = p != null ? p[1] : f[1];
+        return String.format(Locale.ROOT, "%d × %d @%dx", w, h, s != 0 ? s : f[2]);
     }
 
     /** Points across: what iOS lays out in. */
     static String points(Context c) {
-        int[] p = panel(c);
+        int[] p = panel(c), f = firmwarePanel(c);
         int s = scale(c);
-        int w = p != null ? p[0] : Resolution.NATIVE.width, h = p != null ? p[1] : Resolution.NATIVE.height;
-        if (s == 0) s = 3;
+        int w = p != null ? p[0] : f[0], h = p != null ? p[1] : f[1];
+        if (s == 0) s = f[2];
         return String.format(Locale.ROOT, "%d × %d pt", w / s, h / s);
     }
 

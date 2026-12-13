@@ -390,7 +390,19 @@ final class FirmwareDownload {
             }
         }
         status.phase = Phase.VERIFYING;
-        if (m.method == 8) {
+        if (m.method == 8 && m.size > (64 << 20)) {
+            // A deflated member too big to hold (GiOS's OS cryptex, 3.5 GB): inflated file to
+            // file, the checksum taken as it goes.
+            File plain = new File(part.getPath() + ".inflated");
+            long crc = inflate(part, plain, m.size);
+            if (crc != m.crc) {
+                plain.delete();
+                part.delete();
+                list.delete();
+                throw new Failed(m.name + ": wrong checksum", false);
+            }
+            if (!part.delete() || !plain.renameTo(part)) throw new Failed("cannot rename " + plain, false);
+        } else if (m.method == 8) {
             byte[] data = inflate(readAll(part), m.size);
             if (crc(data) != m.crc) {
                 part.delete();
@@ -577,6 +589,38 @@ final class FirmwareDownload {
         } finally {
             inf.end();
         }
+    }
+
+    /**
+     * The raw deflate stream in `from`, inflated into `to` (size bytes); returns its CRC-32.
+     * An extra zero byte follows the input: Inflater without a header wants one at the end.
+     */
+    private static long inflate(File from, File to, long size) throws IOException {
+        Inflater inf = new Inflater(true);
+        CRC32 crc = new CRC32();
+        long n = 0;
+        try (InputStream raw = new java.io.SequenceInputStream(
+                     new java.io.BufferedInputStream(new FileInputStream(from), 1 << 20),
+                     new java.io.ByteArrayInputStream(new byte[1]));
+             java.util.zip.InflaterInputStream in = new java.util.zip.InflaterInputStream(raw, inf, 1 << 20);
+             OutputStream out = new java.io.BufferedOutputStream(new FileOutputStream(to), 1 << 20)) {
+            byte[] buf = new byte[1 << 20];
+            for (int k; (k = in.read(buf)) > 0; ) {
+                out.write(buf, 0, k);
+                crc.update(buf, 0, k);
+                n += k;
+            }
+        } catch (java.util.zip.ZipException e) {
+            to.delete();
+            throw new Failed("bad deflated member", false);
+        } finally {
+            inf.end();
+        }
+        if (n != size) {
+            to.delete();
+            throw new Failed("short deflated member", false);
+        }
+        return crc.getValue();
     }
 
     private static byte[] readAll(File f) throws IOException {

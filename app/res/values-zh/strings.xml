@@ -181,6 +181,8 @@
     <string name="settings_solarium_on">开启：iOS 原本的设计</string>
     <string name="settings_solarium_off">关闭：液态玻璃之前的旧界面，下次启动起生效</string>
     <string name="settings_jailbreak">越狱</string>
+    <string name="settings_gestalt">MobileGestalt</string>
+    <string name="gestalt_failed">无法更换 iPhone 型号：%1$s</string>
     <string name="settings_apps">应用</string>
     <string name="settings_look">外观</string>
     <string name="settings_theme">主题</string>
