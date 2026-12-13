@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -35,8 +36,28 @@ func TestApplyGestalt(t *testing.T) {
 	if _, ok := prod.prop("multiuser-sessions"); ok {
 		t.Error("an iPad's property left")
 	}
+	if v, _ := prod.prop("product-id"); hex.EncodeToString(v) != p.productID || len(v) != 20 {
+		t.Errorf("product-id %x", v)
+	}
+	if v, _ := prod.prop("display-corner-radius"); len(v) != 8 || le.Uint32(v) != 55 || le.Uint32(v[4:]) != 1 {
+		t.Errorf("corner radius %x", v)
+	}
+	if v, _ := prod.prop("island-notch-location"); len(v) != 4 || le.Uint32(v) != 144 {
+		t.Errorf("island %x", v)
+	}
 	if giosScale != 3 {
 		t.Errorf("scale %d", giosScale)
+	}
+	// An iPhone with a Home button: no rounded corners, no island.
+	se, _ := gestaltProfileFor("iPhone14,6")
+	applyGestalt(dt, se)
+	_, corner := prod.prop("display-corner-radius")
+	_, island := prod.prop("island-notch-location")
+	if corner || island {
+		t.Errorf("the SE's corners %t, island %t", corner, island)
+	}
+	if v, _ := prod.prop("product-id"); hex.EncodeToString(v) != se.productID {
+		t.Errorf("the SE's product-id %x", v)
 	}
 	giosScale = 0
 }
@@ -90,5 +111,22 @@ func TestLinkPadResources(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(root, "private/var/mobile/Thing.plist")); err == nil {
 		t.Error("the Data volume touched")
+	}
+}
+
+// Every profile names a device of its own: a product-id of 20 bytes, none twice.
+func TestGestaltProductIDs(t *testing.T) {
+	seen := map[string]string{}
+	for _, p := range gestaltProfiles {
+		if id, err := hex.DecodeString(p.productID); err != nil || len(id) != 20 {
+			t.Errorf("%s: product-id %q", p.model, p.productID)
+		}
+		if other, ok := seen[p.productID]; ok {
+			t.Errorf("%s and %s: one product-id", p.model, other)
+		}
+		seen[p.productID] = p.model
+		if p.homeButton && (p.island || p.corner[1] != 0) {
+			t.Errorf("%s: a Home button, and rounded corners or an island", p.model)
+		}
 	}
 }

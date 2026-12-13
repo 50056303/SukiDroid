@@ -140,9 +140,11 @@ differs from the phone's in its containers, which fwprep reads where they are:
 
 What makes it an iPhone is MobileGestalt's, which reads the device tree's root (`model`,
 `compatible`, `target-type`) and its `product` node (`artwork-device-idiom`,
-`artwork-device-subtype`, `artwork-scale-factor`). `gestalt.go` has the profiles of every
-iPhone from the XR to the 15 Pro Max (model, board, panel, scale, Dynamic Island or Home
-button); `fwprep registry` writes the chosen one into the registry and the identity (and takes away
+`artwork-device-subtype`, `artwork-scale-factor`, and `product-id`, the 20 bytes
+`MGIsDeviceOfType` compares: with the iPad's, `locationd` took itself for an iPad's and
+crashed on a keyboard cover's sensor). `gestalt.go` has the profiles of every iPhone from the
+XR to the 15 Pro Max (model, board, product-id, panel, scale, corner radius, Dynamic Island or
+Home button); `fwprep registry` writes the chosen one into the registry and the identity (and takes away
 the iPad's own properties), the iPhone 14 Pro Max by default, and
 `fwprep gestalt -root R -model iPhone15,3` chooses another (`-list` lists them), kept in
 `System/Library/Caches/idroid/gestalt`. In the app this is Settings' MobileGestalt row,
