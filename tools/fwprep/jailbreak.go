@@ -679,6 +679,17 @@ if [ ! -f "$Q/shell-1" ] && [ -f "$Q/prepared-2" ]; then
 	/usr/bin/chsh -s /bin/sh mobile && /usr/bin/chsh -s /bin/sh root && : >"$Q/shell-1"
 fi
 
+# iOS has one LC_CTYPE, UTF-8's. The names terminal apps give LANG (en_US.UTF-8) take it,
+# as on macOS, where theirs are links to it: where setlocale(LC_CTYPE) fails, readline
+# (bash) dies at its start (_rl_init_locale's strlen of NULL).
+for l in C en_US en_GB en_AU en_CA en_IN de_DE de_AT de_CH fr_FR fr_CA fr_CH es_ES es_MX \
+	it_IT pt_BR pt_PT nl_NL sv_SE da_DK fi_FI nb_NO pl_PL cs_CZ sk_SK hu_HU ro_RO hr_HR \
+	ru_RU uk_UA el_GR tr_TR he_IL ar_SA hi_IN th_TH vi_VN id_ID ms_MY ja_JP ko_KR zh_CN \
+	zh_TW zh_HK; do
+	d=/usr/share/locale/$l.UTF-8
+	[ -e "$d/LC_CTYPE" ] || { mkdir -p "$d" && ln -sf ../UTF-8/LC_CTYPE "$d/LC_CTYPE"; }
+done
+
 if [ -s "$Q/password" ]; then
 	/usr/sbin/pw usermod 501 -h 0 <"$Q/password" &&
 		/usr/sbin/pw usermod 0 -h 0 <"$Q/password" &&
