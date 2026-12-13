@@ -36,9 +36,16 @@ type firmwareSet struct {
 	cryptexSize    uint64
 	deviceTree     string
 	deviceTreeSize uint64
+	// The cryptex is deflated in the IPSW (iPadOS 17's): the app inflates it as it downloads
+	// it, and a local IPSW's is inflated beside the others first (it is read in place otherwise).
+	cryptexDeflated bool
 }
 
 const phoneDevice = "iPhone14,7"
+
+// GiOS's hardware: an iPad (10th generation, Wi-Fi), whose iPadOS 17.6.1 (21G101) it runs as
+// an iPhone (gestalt.go). Its System volume is a UDIF image (udif.go), stored in the IPSW.
+const giosDevice = "iPad13,18"
 
 // The phone's firmware where nothing says otherwise.
 const phoneBuild = "24B156"
@@ -49,10 +56,13 @@ const phoneBuild = "24B156"
 // members.
 var firmwares = map[string][]firmwareSet{
 	phoneDevice: {
-		{phoneBuild, ipswSize, systemImage, systemSize, cryptexImage, cryptexSize, deviceTree, deviceTreeSize},
-		{"23A5260n", 9779458836, "044-45174-078.dmg.aea", 7381975040, "044-45461-079.dmg.aea", 1845493760, deviceTree, 51139},
+		{phoneBuild, ipswSize, systemImage, systemSize, cryptexImage, cryptexSize, deviceTree, deviceTreeSize, false},
+		{"23A5260n", 9779458836, "044-45174-078.dmg.aea", 7381975040, "044-45461-079.dmg.aea", 1845493760, deviceTree, 51139, false},
 	},
-	"Watch7,1": {{"24S118", 5578255034, "141-08453-168.dmg.aea", 5033164800, "", 0, "DeviceTree.n207sap.im4p", 39613}},
+	"Watch7,1": {{"24S118", 5578255034, "141-08453-168.dmg.aea", 5033164800, "", 0, "DeviceTree.n207sap.im4p", 39613, false}},
+	giosDevice: {{build: "21G101", ipswSize: 7640754121, systemImage: "090-92854-098.dmg", systemSize: 5782624807,
+		cryptexImage: "090-92647-102.dmg", cryptexSize: 3542089728, deviceTree: "DeviceTree.j271ap.im4p",
+		deviceTreeSize: 37947, cryptexDeflated: true}},
 }
 
 // firmwareFor is the device's firmware of the build, or its first where build is "".
@@ -77,7 +87,7 @@ func firmwareFor(device, build string) (firmwareSet, error) {
 func (f firmwareSet) members() []ipswMember {
 	m := []ipswMember{{deviceTreeDir + f.deviceTree, f.deviceTreeSize, false}}
 	if f.cryptexImage != "" {
-		m = append(m, ipswMember{f.cryptexImage, f.cryptexSize, true})
+		m = append(m, ipswMember{f.cryptexImage, f.cryptexSize, !f.cryptexDeflated})
 	}
 	return append(m, ipswMember{f.systemImage, f.systemSize, true})
 }
@@ -131,6 +141,14 @@ func install(args []string) error {
 		}
 		defer os.Remove(img(fw.deviceTree) + ".local")
 		open = func(name string) (*image, error) {
+			if !archive.stored(name) {
+				// A deflated member (GiOS's cryptex) cannot be read in place: inflated beside
+				// the others first, and removed once it is extracted (below).
+				if err := archive.inflate(name, img(name), progressBytes); err != nil {
+					return nil, err
+				}
+				return openImage(img(name))
+			}
 			r, size, err := archive.section(name)
 			if err != nil {
 				return nil, err
@@ -198,7 +216,7 @@ func install(args []string) error {
 			return err
 		}
 	}
-	if !*keep && !*local {
+	if !*keep && (!*local || fw.cryptexDeflated) {
 		for _, name := range []string{fw.systemImage, fw.cryptexImage} {
 			if name == "" {
 				continue

@@ -19,8 +19,9 @@ import (
 	"idroid/tools/fwprep/aea"
 )
 
-// image is an APFS image open for reading: a plain one, or an AEA archive of one,
-// decrypted as it is read (with the key from Apple's key server). Its source allows
+// image is an APFS image open for reading: a plain one, an AEA archive of one, decrypted as
+// it is read (with the key from Apple's key server), or a UDIF disk image's APFS partition,
+// decompressed as it is read (udif.go). Its source allows
 // concurrent reads; an apfs.Reader does not, so each goroutine takes one of its own.
 type image struct {
 	path   string
@@ -60,6 +61,12 @@ func openImageSource(path string, source io.ReaderAt, size int64) (*image, error
 			return nil, err
 		}
 		r, err := aea.NewReader(source, size, key, (workers*8+32)<<20)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		img.source, img.size = r, r.Size()
+	} else if isUDIF(source, size) { // iPadOS 17's System volume (GiOS)
+		r, err := openUDIF(source, size)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}

@@ -125,6 +125,68 @@ func plainMappings(b []byte) ([]mapping, error) {
 	return out, nil
 }
 
+// applySlide applies a mapping's slide info at slide 0: version 5 (iOS 18 and later's arm64e
+// caches) or 3 (iOS 17's, GiOS's).
+func applySlide(b []byte, m mapping) (int, error) {
+	if m.sfoff > uint64(len(b)) || uint64(len(b))-m.sfoff < 4 {
+		return 0, fmt.Errorf("slide info out of range (mapping at %#x)", m.addr)
+	}
+	switch v := le.Uint32(b[m.sfoff:]); v {
+	case 5:
+		return applySlideV5(b, m)
+	case 3:
+		return applySlideV3(b, m)
+	default:
+		return 0, fmt.Errorf("slide info v%d not handled (mapping at %#x)", v, m.addr)
+	}
+}
+
+// applySlideV3: dyld_cache_slide_info3 (version, page_size, page_starts_count,
+// auth_value_add, then a uint16 start a page). Each page's chain of pointers: an
+// authenticated one (bit 63) is offsetFromSharedCacheBase (32 bits) + auth_value_add, with no
+// signature (the keys are off); a plain one is 51 bits, whose top 8 (bits 43-50) go to
+// 56-63. The next pointer is offsetToNextPointer (bits 51-61) 8-byte strides on.
+func applySlideV3(b []byte, m mapping) (int, error) {
+	s := b[m.sfoff:]
+	if len(s) < 24 {
+		return 0, fmt.Errorf("short slide info (mapping at %#x)", m.addr)
+	}
+	pageSize, count := le.Uint32(s[4:]), le.Uint32(s[8:])
+	if uint64(count)*2+24 > uint64(len(s)) {
+		return 0, fmt.Errorf("slide info page table out of range (mapping at %#x)", m.addr)
+	}
+	authAdd := le.Uint64(s[16:])
+	fixed := 0
+	for page := uint32(0); page < count; page++ {
+		start := le.Uint16(s[24+page*2:])
+		if start == pageAttrNoRebase {
+			continue
+		}
+		loc := m.foff + uint64(page)*uint64(pageSize) + uint64(start)
+		for {
+			if loc > uint64(len(b)) || uint64(len(b))-loc < 8 {
+				return fixed, fmt.Errorf("rebase chain out of range (mapping at %#x)", m.addr)
+			}
+			raw := le.Uint64(b[loc:])
+			next := (raw >> 51) & 0x7FF
+			var value uint64
+			if raw>>63 != 0 {
+				value = (raw & 0xFFFFFFFF) + authAdd
+			} else {
+				v51 := raw & (1<<51 - 1)
+				value = (v51&0x0007F80000000000)<<13 | v51&0x000007FFFFFFFFFF
+			}
+			le.PutUint64(b[loc:], value)
+			fixed++
+			if next == 0 {
+				break
+			}
+			loc += next * 8
+		}
+	}
+	return fixed, nil
+}
+
 func applySlideV5(b []byte, m mapping) (int, error) {
 	if m.sfoff > uint64(len(b)) {
 		return 0, fmt.Errorf("slide info out of range (mapping at %#x)", m.addr)
@@ -403,12 +465,27 @@ var ios26Beta1CodePatches = []codePatch{
 	{0x184F506B0, []uint32{0xD503237F, 0xA9BE4FF4}, []uint32{0xD2800000, 0xD65F03C0}},
 }
 
+// GiOS's: iPadOS 17.6.1 (21G101, iPad13,18), the same two at its cache's addresses
+// (CA::WindowServer::AccelServer::renderer(), Server::sw_renderer() and
+// CAMetalContextCreate() from its symbols, each starting with PACIBSP). Its GPU is an A14's,
+// which the GPU's host does not answer for: it always draws on the CPU, and nothing of what
+// the patches replace is kept (noRestore).
+var gios17CodePatches = []codePatch{
+	{0x189897988, []uint32{0xD503237F}, []uint32{branch(0x189897988, 0x189A98DCC)}},
+	{0x18993F200, []uint32{0xD503237F, 0xA9BE4FF4}, []uint32{0xD2800000, 0xD65F03C0}},
+}
+
 // The patches of the caches that have their own, by the UUID in the main file's header;
 // every other cache gets codePatches, which fail on a cache they were not made for.
 var patchesByCache = map[string][]codePatch{
 	"5d2c3c24243038ad87c8de1e45cab89c": watchCodePatches,
 	"ddcb1d736c93331389cf4572a4bbbaa1": ios26Beta1CodePatches,
+	"d921b2658ff4361995d0af258aaa1d67": gios17CodePatches,
 }
+
+// Caches whose patches are never undone (no restoreFile is kept): their systems draw on the
+// CPU wherever they run.
+var noRestore = map[string]bool{"d921b2658ff4361995d0af258aaa1d67": true}
 
 // selectCodePatches chooses the patches for the cache in dir, for the calls that follow.
 func selectCodePatches(dir string) {
@@ -427,6 +504,9 @@ func selectCodePatches(dir string) {
 	}
 	if p, ok := patchesByCache[fmt.Sprintf("%x", uuid)]; ok {
 		activePatches = p
+		if noRestore[fmt.Sprintf("%x", uuid)] {
+			return
+		}
 		replaced.Lock()
 		replaced.uuid = fmt.Sprintf("%x", uuid)
 		replaced.words = map[uint64]uint32{}
@@ -704,7 +784,7 @@ func prepareCacheFile(path string, o Options) error {
 			if m.sfsize == 0 {
 				continue
 			}
-			if _, err := applySlideV5(b, m); err != nil {
+			if _, err := applySlide(b, m); err != nil {
 				return err
 			}
 		}
