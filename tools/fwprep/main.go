@@ -11,6 +11,7 @@
 //	                                                         made it, and caches made from stale
 //	                                                         answers away (caches.go; what the app
 //	                                                         runs at boot)
+//	fwprep gestalt -root DIR [-model MODEL] | -list          GiOS's iPhone (gestalt.go)
 //	fwprep data -root DIR -ikernel PATH [-lockscreen]        the Data volume's restore leftovers
 //	                                                         (data.go; scripts/prepare-data.sh)
 //	fwprep job -root DIR                                      iDroid's own daemons into launchd's
@@ -51,6 +52,8 @@ func main() {
 		err = cameraCmd(os.Args[2:])
 	case "registry":
 		err = registryCmd(os.Args[2:])
+	case "gestalt":
+		err = gestaltCmd(os.Args[2:])
 	case "data":
 		err = dataCmd(os.Args[2:])
 	case "decrypt":
@@ -80,6 +83,7 @@ func usage() {
        fwprep camera ROOT PROVIDER CAPABILITIES.json
        fwprep registry DEVICETREE OUT.bin
        fwprep registry -root DIR [DEVICETREE]
+       fwprep gestalt -root DIR [-model MODEL] | -list
        fwprep data -root DIR -ikernel PATH [-lockscreen]
        fwprep job -root DIR
        fwprep jailbreak -root DIR -bootstrap FILE.tar.zst [-password FILE] [-packages "A B"]

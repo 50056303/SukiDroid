@@ -23,6 +23,8 @@ const phoneModel = "iPhone14,7"
 // build: what kern.osrelease and kern.version answer.
 var kernels = map[string][2]string{
 	"23A5260n": {"25.0.0", "Darwin Kernel Version 25.0.0: Fri May 30 19:46:19 PDT 2025; root:xnu-12377.0.81.0.3~311/RELEASE_ARM64_T8110"},
+	// GiOS's iPadOS 17.6.1 (iPad13,18's kernel cache)
+	"21G101": {"23.6.0", "Darwin Kernel Version 23.6.0: Fri Jul  5 18:05:40 PDT 2024; root:xnu-10063.142.1~1/RELEASE_ARM64_T8101"},
 }
 
 // The built-in panels, in pixels and pixels an inch, by model (Apple's published sizes).
@@ -69,6 +71,9 @@ func writeIdentity(dir string, dt *dtNode) error {
 	if p, ok := panels[model]; ok {
 		lines = append(lines, fmt.Sprintf("panel_width=%d", p[0]), fmt.Sprintf("panel_height=%d", p[1]),
 			fmt.Sprintf("panel_ppi=%d", p[2]))
+	} else if g, ok := gestaltProfileFor(model); ok && giosScale != 0 { // GiOS: its iPhone's panel
+		lines = append(lines, fmt.Sprintf("panel_width=%d", g.width), fmt.Sprintf("panel_height=%d", g.height),
+			fmt.Sprintf("panel_ppi=%d", g.ppi))
 	}
 	return writeFileAtomic(path, []byte(strings.Join(lines, "\n")+"\n"))
 }

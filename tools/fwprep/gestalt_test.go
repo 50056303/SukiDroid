@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"testing"
+)
+
+// GiOS's tree becomes the iPhone's: root, product node, iPad-only properties gone.
+func TestApplyGestalt(t *testing.T) {
+	prod := &dtNode{props: []dtProp{{name: "name", value: cbytes("product")},
+		{name: "artwork-device-idiom", value: cbytes("pad")}, {name: "multiuser-sessions", value: u32(1)},
+		{name: "artwork-device-subtype", value: u32(2360)}}}
+	dt := &dtNode{props: []dtProp{{name: "model", value: cbytes("iPad13,18")}}, children: []*dtNode{prod}}
+	if !giosTree(dt) {
+		t.Fatal("not GiOS's tree")
+	}
+	p, _ := gestaltProfileFor(defaultGestalt)
+	applyGestalt(dt, p)
+	if m, _ := dt.prop("model"); cstr(m) != "iPhone15,3" {
+		t.Errorf("model %q", cstr(m))
+	}
+	if c, _ := dt.prop("compatible"); string(c) != "D74AP\x00iPhone15,3\x00AppleARM\x00" {
+		t.Errorf("compatible %q", c)
+	}
+	if v, _ := prod.prop("artwork-device-idiom"); cstr(v) != "phone" {
+		t.Errorf("idiom %q", cstr(v))
+	}
+	if v, _ := prod.prop("artwork-device-subtype"); le.Uint32(v) != 2796 {
+		t.Errorf("subtype %d", le.Uint32(v))
+	}
+	if _, ok := prod.prop("multiuser-sessions"); ok {
+		t.Error("an iPad's property left")
+	}
+	if giosScale != 3 {
+		t.Errorf("scale %d", giosScale)
+	}
+	giosScale = 0
+}
+
+// The app's list (Gestalt.java) is this one: the same models, in the same order.
+func TestGestaltMatchesApp(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "app", "src", "io", "github", "castorifet", "sukidroid", "Gestalt.java"))
+	if err != nil {
+		t.Skip("no app source here")
+	}
+	var app []string
+	for _, m := range regexp.MustCompile(`new Model\("(iPhone[0-9]+,[0-9]+)"`).FindAllStringSubmatch(string(b), -1) {
+		app = append(app, m[1])
+	}
+	if len(app) != len(gestaltProfiles) {
+		t.Fatalf("the app has %d iPhones, fwprep %d", len(app), len(gestaltProfiles))
+	}
+	for i, p := range gestaltProfiles {
+		if app[i] != p.model {
+			t.Errorf("iPhone %d: the app's %s, fwprep's %s", i, app[i], p.model)
+		}
+	}
+}

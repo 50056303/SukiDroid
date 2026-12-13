@@ -252,6 +252,10 @@ var watchFills = map[string][]byte{
 var watchAdded = map[string][]kv{
 	"chosen": {{"display-scale", vData(u32(2))}},
 }
+
+// GiOS's chip: an A14 (T8101), whatever iPhone it answers as.
+var giosFills = map[string][]byte{"chip-id": u32(0x8101)}
+
 var deviceFills map[string][]byte
 var deviceAdded map[string][]kv
 
@@ -363,6 +367,10 @@ func buildRegistry(dt *dtNode, camera bool) *regNode {
 	watch := strings.HasPrefix(cstr(m), "Watch")
 	if watch {
 		deviceFills, deviceAdded = watchFills, watchAdded
+	}
+	if giosScale != 0 { // GiOS as an iPhone (applyGestalt): the phone's fuse state, at its scale
+		chosen := append(append([]kv{}, phoneAdded["chosen"]...), kv{"display-scale", vData(u32(giosScale))})
+		deviceFills, deviceAdded = giosFills, map[string][]kv{"chosen": chosen}
 	}
 	tree := dtToNodes(dt, id)
 	// Only services the kernel implements (or that are harmless when present) are published:
@@ -759,6 +767,11 @@ func writeRegistry(dir string, dt *dtNode, keepTree []byte) error {
 		if err := writeFileAtomic(filepath.Join(dir, registryTree), keepTree); err != nil {
 			return err
 		}
+	}
+	// GiOS's tree is the iPhone chosen (gestalt.go); the tree kept is the firmware's own.
+	giosScale = 0
+	if giosTree(dt) {
+		applyGestalt(dt, chosenGestalt(dir))
 	}
 	if err := writeIdentity(dir, dt); err != nil {
 		return err
