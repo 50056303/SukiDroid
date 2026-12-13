@@ -671,12 +671,15 @@ elif [ ! -f "$Q/prepared-2" ]; then
 	: >"$Q/prepared-2"
 fi
 
-# The login shell, which terminal apps start through login(1): Procursus's preparation
-# makes it zsh, which waits for good on a signal ikernel does not deliver yet (sigsuspend
-# for its SIGCHLD; no prompt ever came), and bash dies at its start. dash needs no signal.
-# Once (shell-1): chsh afterwards is the user's.
-if [ ! -f "$Q/shell-1" ] && [ -f "$Q/prepared-2" ]; then
-	/usr/bin/chsh -s /bin/sh mobile && /usr/bin/chsh -s /bin/sh root && : >"$Q/shell-1"
+# The login shell, which terminal apps start through login(1), is Procursus's, zsh. An
+# earlier iDroid made it dash (shell-1) while ikernel delivered no signals, which zsh waits
+# for its jobs with: once (shell-2), where it is still that dash, zsh again. chsh
+# afterwards is the user's.
+if [ -f "$Q/shell-1" ] && [ ! -f "$Q/shell-2" ]; then
+	for u in mobile root; do
+		[ "$(grep "^$u:" /etc/passwd | cut -d: -f7)" = /bin/sh ] && /usr/bin/chsh -s /usr/bin/zsh "$u"
+	done
+	: >"$Q/shell-2"
 fi
 
 # iOS has one LC_CTYPE, UTF-8's. The names terminal apps give LANG (en_US.UTF-8) take it,

@@ -200,9 +200,10 @@ func TestJailbreakInstallAndRemove(t *testing.T) {
 	if got := read(jailbreakQueue + "/packages"); got != "org.coolstar.sileo uikittools\n" {
 		t.Errorf("packages = %q", got)
 	}
-	// A root prepared before scripts ran prepares again, once; and libkrw0's missing plugin
-	// does not stop apt.
-	for _, want := range []string{"prepared-2", "debianutils.postinst configure", "for p in apt dash zsh bash vi", "chsh -s /usr/bin/zsh root", "chsh -s /bin/sh mobile", "shell-1", "install -y -f $(cat", "mend\n", "Reverse Provides:"} {
+	// A root prepared before scripts ran prepares again, once; a login shell an earlier
+	// iDroid made dash is zsh again; the UTF-8 locales take iOS's LC_CTYPE; and libkrw0's
+	// missing plugin does not stop apt.
+	for _, want := range []string{"prepared-2", "debianutils.postinst configure", "for p in apt dash zsh bash vi", "chsh -s /usr/bin/zsh root", "shell-2", `chsh -s /usr/bin/zsh "$u"`, "ln -sf ../UTF-8/LC_CTYPE", "install -y -f $(cat", "mend\n", "Reverse Provides:"} {
 		if !strings.Contains(read(jbinitPath), want) {
 			t.Errorf("idroid-jbinit lacks %q", want)
 		}
