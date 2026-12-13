@@ -59,12 +59,16 @@ int create_host_thread(pthread_t* t, const pthread_attr_t* attr, void* (*main)(v
 
 // kDumpSignal reaches guest threads only: the signal entry finds a thread's block from its
 // alternate stack, which the kernel's own threads (timers, the panel's link) do not have.
-// The process starts with it blocked, and a thread takes it while it can run guest code.
+// The process starts with it blocked, and a thread takes it while it can run guest code. So
+// do the host signals guest_signals.cpp keeps the guest's action for (^C, kill): they end a
+// guest thread's call, and a process started blocking some (Android's runtime blocks
+// SIGQUIT and SIGUSR1 in an app's threads, which a process it starts inherits) takes them.
 static void dump_signal_mask(int how) {
   sigset_t set;
   sigemptyset(&set);
   sigaddset(&set, kDumpSignal);
   sigaddset(&set, kSuspendSignal);
+  gsig::block_mirrored(&set);
   pthread_sigmask(how, &set, nullptr);
 }
 extern char g_exe_path[1024];
