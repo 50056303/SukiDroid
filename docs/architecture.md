@@ -121,6 +121,39 @@ In the app, `Device` names the two devices; the watch's root, firmware and logs 
 own pixels inside a case (`WatchCase`), whose Digital Crown turns under a finger: the panel
 link's `IDCR` message, which ikernel hands on as a scroll event.
 
+### GiOS: iPadOS 17.6.1 as an iPhone
+
+`fwprep install -device iPad13,18` makes GiOS ("Generic iOS 17.6.1") out of the iPadOS 17.6.1
+(21G101) of an iPad (10th generation, Wi-Fi), and then tells it it is an iPhone. Its firmware
+differs from the phone's in its containers, which fwprep reads where they are:
+
+- **A UDIF System volume, not AEA.** `udif.go` reads the APFS partition of the image in place
+  through its `mish` block tables (LZFSE, raw and zero runs), keeping recent decoded runs.
+- **A deflated cryptex.** The OS cryptex is the one IPSW member compressed in the ZIP: the
+  app inflates it as it downloads it, and fwprep (`localipsw.go`) when it reads a local IPSW.
+- **Its shared cache** has slide info v3 (iOS 17's) where the others have v5; the code patches
+  are chosen by its UUID as before. Its dyld switches to the copy in the cache, which asks
+  `task_info(TASK_DYLD_INFO)` for its predecessor's `dyld_all_image_infos` and records its own
+  with `proc_info`'s `SET_DYLD_IMAGES`: ikernel answers both from the `__all_image_info`
+  section it finds in dyld. The cache's dynamic region is written in the version the cache's
+  dyld names (`dyld_data    v0` for iOS 17's; v3 otherwise).
+
+What makes it an iPhone is MobileGestalt's, which reads the device tree's root (`model`,
+`compatible`, `target-type`) and its `product` node (`artwork-device-idiom`,
+`artwork-device-subtype`, `artwork-scale-factor`). `gestalt.go` has the profiles of every
+iPhone from the XR to the 15 Pro Max (model, board, panel, scale, Dynamic Island or Home
+button); `fwprep registry` writes the chosen one into the registry and the identity (and takes away
+the iPad's own properties), the iPhone 14 Pro Max by default, and
+`fwprep gestalt -root R -model iPhone15,3` chooses another (`-list` lists them), kept in
+`System/Library/Caches/idroid/gestalt`. In the app this is Settings' MobileGestalt row,
+shown for GiOS alone, which restarts iOS to take it. An iPad's firmware names some resources
+only for its idiom (`Collections~ipad.plist`, no `Collections.plist`): an iPhone looking for
+the plain name found nothing, and PosterBoard stopped on it, so `fwprep install` links each
+`~ipad` file that has no plain twin to its plain name (`linkPadResources`).
+
+GiOS's root, firmware and logs are under `files/gios/`. It draws on the CPU: its GPU is an
+A14's, which the GPU's host does not answer for.
+
 ## Hardware rendering
 
 On devices with a supported Vulkan driver, Metal commands go through
@@ -289,7 +322,7 @@ shell on it, often through `login(1)`:
 | `kernel/isa_compat.cpp`, `codesign.cpp`, `gpu.cpp` | software fallbacks for missing Armv8.3 instructions; code-signing stubs; GPU IOKit transport |
 | `kernel/gen/` | trap and MIG routine names, generated from XNU's tables (`tools/gen_*_names.py`) |
 | `fw/` | `isa_census.py` (which instructions the firmware's cache uses) |
-| `tools/fwprep/` | firmware preparation (Go), on device and host alike: AEA/APFS extraction, shared cache (`cache.go`), IOKit registry (`registry.go`), Data volume (`data.go`), launchd job cache (`launchd.go`); built by `scripts/build-fwprep.sh` |
+| `tools/fwprep/` | firmware preparation (Go), on device and host alike: AEA/UDIF/APFS extraction (`udif.go`), shared cache (`cache.go`), GiOS's iPhone profiles (`gestalt.go`), IOKit registry (`registry.go`), Data volume (`data.go`), launchd job cache (`launchd.go`); built by `scripts/build-fwprep.sh` |
 | `tools/` | `panel.py` (panel and audio link client), `display-relay.c`, `gen_logo.py`, `gen_mig_names.py`, `gen_trap_names.py` |
 | `guest/audio/` | speaker and actuator driver loaded by iOS's audio server (built with the iOS SDK, `arm64e`) |
 | `guest/dns/` | IPv4 DNS bridge daemon (`idroid-dns`) for `Network.framework` and `getaddrinfo(3)` (`scripts/build-dns.sh`) |
