@@ -156,16 +156,16 @@ void map_cache_file(const char* host_path, bool first) {
   close(fd);
 }
 
-// The version of the dynamic region the cache's own dyld reads: the digit after the magic
-// in its strings ("dyld_data    v3" iOS 26 and 27's, "v0" iOS 17's, GiOS's), the latest where
-// it is not found. The layouts agree on what comes first: the magic and the cache's file.
-char dynamic_region_version() {
+// Whether the cache's own dyld reads the dynamic region's version 0 (iOS 17's, GiOS's): the
+// magic it names in its strings is "dyld_data    v0". Every later one reads version 3, the
+// layout written below (iOS 27's names v4 and reads v3 as well).
+bool dynamic_region_v0() {
   static const char kMagic[] = "dyld_data    v";
   const uint64_t mh = g_cache.dyld_mh;
-  if (!mh || !vm::in_guest(mh)) return '3';
+  if (!mh || !vm::in_guest(mh)) return false;
   uint64_t size = 0;  // dyld's __TEXT, from its header
   const auto* h = reinterpret_cast<const uint8_t*>(mh);
-  if (rd<uint32_t>(h) != 0xFEEDFACF) return '3';
+  if (rd<uint32_t>(h) != 0xFEEDFACF) return false;
   const uint32_t ncmds = rd<uint32_t>(h + 16);
   for (uint32_t i = 0, off = 32; i < ncmds; ++i) {
     const uint8_t* c = h + off;
@@ -173,7 +173,7 @@ char dynamic_region_version() {
     off += rd<uint32_t>(c + 4);
   }
   const auto* hit = static_cast<const char*>(memmem(h, size, kMagic, sizeof kMagic - 1));
-  return hit ? hit[sizeof kMagic - 1] : '3';
+  return hit && hit[sizeof kMagic - 1] == '0';
 }
 
 // The cache's dynamic region: on iOS launchd's dyld builds it and the kernel copies it
@@ -190,9 +190,7 @@ void make_dynamic_region(const char* guest_dir) {
     fatal("dynamic region: %s", strerror(errno));
   vm::mark(addr, len, true);
   auto* p = reinterpret_cast<uint8_t*>(addr);
-  char magic[16] = "dyld_data    v3";
-  magic[14] = dynamic_region_version();
-  memcpy(p, magic, 16);
+  memcpy(p, dynamic_region_v0() ? "dyld_data    v0" : "dyld_data    v3", 16);
   uint32_t fsid[2] = {static_cast<uint32_t>(g_cache.dev), 0};
   uint32_t objid[2] = {static_cast<uint32_t>(g_cache.ino), static_cast<uint32_t>(g_cache.ino >> 32)};
   memcpy(p + 16, fsid, 8);
