@@ -32,6 +32,7 @@
 //    old action back and sigprocmask the old mask; two children's SIGCHLDs that merge into
 //    one let the handler reap both (wait4 WNOHANG waits for a child that has exited but is
 //    not yet gone: zsh stopped after a pipeline);
+//  - a child a signal ends is SIGCHLD to a parent in sigsuspend, though it said nothing;
 //  - kill(getpid()) enters the handler before kill returns; kill(-pgid, SIGINT) reaches a
 //    process of the group through the host, into its handler (^C in a terminal comes so), and
 //    a signal a process ignores is ignored there too.
@@ -922,6 +923,34 @@ int main(int argc, char** argv) {
     signal(SIGCHLD, SIG_DFL);
     int ok = g_reaped == 2;
     printf("SIGCHLD of two children: reaped %d -> %s\n", (int)g_reaped, ok ? "ok" : "FAIL");
+    bad += !ok;
+  }
+
+  // A child a signal ends (SIGKILL: it says nothing itself) is SIGCHLD all the same, in
+  // sigsuspend (^C ended a job and zsh waited on).
+  {
+    signal(SIGCHLD, on_chld);
+    sigset_t block, before;
+    sigemptyset(&block);
+    sigaddset(&block, SIGCHLD);
+    sigprocmask(SIG_BLOCK, &block, &before);
+    g_chld = 0;
+    alarm(10);
+    pid_t pid = fork();
+    if (pid == 0) {
+      kill(getpid(), SIGKILL);
+      _exit(1);
+    }
+    sigset_t wait = before;
+    sigdelset(&wait, SIGCHLD);
+    while (!g_chld) sigsuspend(&wait);
+    alarm(0);
+    int st = 0;
+    pid_t w = waitpid(pid, &st, 0);
+    sigprocmask(SIG_SETMASK, &before, NULL);
+    signal(SIGCHLD, SIG_DFL);
+    int ok = w == pid && WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL;
+    printf("SIGCHLD of a child SIGKILL ended: child %d status %#x -> %s\n", (int)w, st, ok ? "ok" : "FAIL");
     bad += !ok;
   }
 

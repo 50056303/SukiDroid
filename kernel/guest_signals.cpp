@@ -254,8 +254,10 @@ Sys sigsuspend(Ctx& c, const uint64_t* a) {
       return Sys::fail(d::EINTR_);
     }
     // Nothing to enter yet: wait for a signal to be posted (with no handler at all, as a
-    // dispatch_main thread, that is for good).
-    shm::wait(word, seen, -1);
+    // dispatch_main thread, that is for good). A child a host signal ended (^C at a
+    // terminal) says nothing itself: while there are children, look for such ones now and
+    // then (poll_children posts their SIGCHLD), or a shell waits for good on a job ^C ended.
+    shm::wait(word, seen, proc::poll_children() ? 100000000 : -1);
   }
 }
 
