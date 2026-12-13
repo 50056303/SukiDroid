@@ -5,6 +5,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -186,4 +187,42 @@ func gestaltCmd(args []string) error {
 	}
 	_, err = refreshDataCaches(*root, true)
 	return err
+}
+
+// linkPadResources makes GiOS's iPad resources an iPhone's too. Bundles and files named for
+// one idiom carry its modifier ("Collections~ipad.plist", "Lake~ipad.wallpaperCollection"); an
+// iPhone looks for the "~iphone" name, then the plain one. The iPad's firmware has many only
+// for the iPad: each such name gets a link of the plain name to it, where there is none of
+// that name (WallpaperKit, finding no Collections.plist, threw at every PosterBoard start).
+// Under root's System volume only: the Data volume (private) is the user's.
+func linkPadResources(root string) (int, error) {
+	n := 0
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil // unreadable: left as it is
+		}
+		rel, _ := filepath.Rel(root, path)
+		if d.IsDir() && (rel == "private" || rel == "dev") {
+			return filepath.SkipDir
+		}
+		name := d.Name()
+		i := strings.Index(name, "~ipad")
+		if i < 0 || d.Type()&fs.ModeSymlink != 0 {
+			return nil
+		}
+		plain := name[:i] + name[i+len("~ipad"):]
+		if plain == "" || strings.HasPrefix(plain, ".") {
+			return nil
+		}
+		target := filepath.Join(filepath.Dir(path), plain)
+		if _, err := os.Lstat(target); err == nil {
+			return nil
+		}
+		if err := os.Symlink(name, target); err != nil {
+			return fmt.Errorf("%s: %w", target, err)
+		}
+		n++
+		return nil // a bundle's insides are walked too: its own ~ipad resources
+	})
+	return n, err
 }

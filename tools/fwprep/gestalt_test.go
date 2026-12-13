@@ -60,3 +60,35 @@ func TestGestaltMatchesApp(t *testing.T) {
 		}
 	}
 }
+
+// An iPad's resource gets the plain name, unless one is there; the Data volume is left.
+func TestLinkPadResources(t *testing.T) {
+	root := t.TempDir()
+	mk := func(rel string) {
+		p := filepath.Join(root, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(rel), 0o644)
+	}
+	mk("Library/Wallpaper/Collections/Collections~ipad.plist")
+	mk("Library/Wallpaper/Collections/Lake~ipad.wallpaperCollection/Info.plist")
+	mk("System/Library/Foo/Both~ipad.png")
+	mk("System/Library/Foo/Both.png")
+	mk("private/var/mobile/Thing~ipad.plist")
+	n, err := linkPadResources(root)
+	if err != nil || n != 2 {
+		t.Fatalf("%d linked, %v", n, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(root, "Library/Wallpaper/Collections/Collections.plist")); err != nil ||
+		string(b) != "Library/Wallpaper/Collections/Collections~ipad.plist" {
+		t.Errorf("Collections.plist: %q %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "Library/Wallpaper/Collections/Lake.wallpaperCollection/Info.plist")); err != nil {
+		t.Error(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "System/Library/Foo/Both.png")); string(b) != "System/Library/Foo/Both.png" {
+		t.Error("an existing plain name replaced")
+	}
+	if _, err := os.Lstat(filepath.Join(root, "private/var/mobile/Thing.plist")); err == nil {
+		t.Error("the Data volume touched")
+	}
+}
