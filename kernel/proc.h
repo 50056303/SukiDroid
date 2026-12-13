@@ -42,8 +42,20 @@ trap::Sys getppid();
 // The guest path of a process's executable (false: no such process).
 bool path_of(int32_t pid, char* out, size_t cap);
 int32_t ppid_of(int32_t pid);
-// iDroid currently runs all guest processes in launchd's process group.
+// launchd's process group (and session), which every process is in unless it, or its
+// spawner, made another (setpgid, setsid, POSIX_SPAWN_SETPGROUP / SETSID).
 inline constexpr int32_t kProcessGroup = 1;
+// A process's group and session (-1: no such process); pid 0 is the caller.
+int32_t pgid_of(int32_t pid);
+int32_t sid_of(int32_t pid);
+// setpgid(pid, pgid): pid 0 is the caller, pgid 0 the target's pid. A Darwin errno or 0.
+int set_pgid(int32_t pid, int32_t pgid);
+// setsid(): the caller leads a new session and group of its pid. Returns that pid.
+int32_t new_session();
+// A terminal's foreground process group (tcsetpgrp / tcgetpgrp), by a key for the terminal
+// (tty.cpp's): 0 where none was set.
+void set_tty_pgrp(uint64_t tty, int32_t pgrp);
+int32_t tty_pgrp(uint64_t tty);
 // The task index of a live process (-1: none or exited).
 int task_of_pid(int32_t pid);  // -1: no such process
 int32_t host_pid_of(int32_t pid);  // -1: no such process

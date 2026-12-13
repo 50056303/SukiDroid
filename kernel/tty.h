@@ -26,7 +26,12 @@ void to_darwin(const termios& host, DarwinTermios* out);
 void to_host(const DarwinTermios& guest, termios* out);
 
 // A terminal ioctl of Darwin's (cmd) on a host descriptor, its argument at arg: true where
-// cmd is one this answers, with *err 0 or the host's errno. The rest are the caller's.
+// cmd is one this answers, with *err 0 or the host's errno. The rest are the caller's,
+// TIOCSPGRP and TIOCGPGRP among them (the foreground group is the guest's, proc.cpp).
 bool ioctl(int fd, uint32_t cmd, void* arg, int* err);
+
+// Which terminal a descriptor is, the same for a pseudo-terminal's master and its slave:
+// 0 for no terminal.
+uint64_t key(int fd);
 
 }  // namespace idroid::tty

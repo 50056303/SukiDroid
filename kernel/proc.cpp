@@ -79,6 +79,7 @@ struct Proc {
   uint32_t persona;               // kNoPersona, or the persona it was spawned into (inherited)
   bool task_gone;                 // its task (port space) has been destroyed
   bool sandboxed;                 // a sandbox profile was applied to it (inherited); see set_sandboxed
+  int32_t pgid, sid;              // process group and session (inherited; 0 is kProcessGroup)
   char container[512];            // sandbox data container path, if containerized
 };
 
@@ -88,6 +89,7 @@ struct Table {
   void* slots[8];                // shared kernel objects other modules keep (by name below)
   int32_t next_pid;
   Proc procs[kMaxProcs];  // a slot stays taken until the process is reaped
+  struct { uint64_t tty; int32_t pgrp; } ttys[32];  // terminals' foreground groups (tcsetpgrp)
 };
 
 Table* g;
@@ -235,6 +237,7 @@ void init_first(int32_t pid) {
   p.used = true;
   p.pid = pid;
   p.ppid = 0;
+  p.pgid = p.sid = pid;
   p.host_pid = getpid();
   p.task = 0;
   p.persona = kNoPersona;
@@ -475,6 +478,7 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
   if (int e = exec_format(hpath)) return trap::Sys::fail(e);
 
   short flags = 0;
+  int32_t spawn_pgroup = 0;
   uint64_t fa = 0, pa = 0;
   uint32_t sigmask = 0;
   uint32_t persona[4] = {};
@@ -529,8 +533,10 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
            persona[2], persona[3]);
     }
     if (attr) {
+      // _posix_spawnattr: psa_flags, padding, psa_sigdefault, psa_sigmask, psa_pgroup, ...
       memcpy(&flags, reinterpret_cast<void*>(attr), 2);
       memcpy(&sigmask, reinterpret_cast<uint8_t*>(attr) + 8, 4);
+      memcpy(&spawn_pgroup, reinterpret_cast<uint8_t*>(attr) + 12, 4);
     }
   }
   (void)sigmask;
@@ -591,6 +597,10 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
     p.cred = self().cred;
     p.persona = self().persona;
     p.sandboxed = self().sandboxed || spawn_sandbox;
+    p.pgid = self().pgid;
+    p.sid = self().sid;
+    if (flags & 0x400) p.pgid = p.sid = pid;                  // POSIX_SPAWN_SETSID
+    else if (flags & 0x2) p.pgid = spawn_pgroup ? spawn_pgroup : pid;  // POSIX_SPAWN_SETPGROUP
     if (spawn_container[0]) snprintf(p.container, sizeof p.container, "%s", spawn_container);
     else memcpy(p.container, self().container, sizeof p.container);
     if (have_persona) adopt_persona(p, persona);
@@ -692,7 +702,11 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
       if (!keep[fd] && fd != kLogFd) close(fd);
   }
   if (flags & 0x400) setsid();  // SETSID
-  if (setexec) note_exec();
+  if (setexec) {  // the spawn's group and session, on this process itself
+    if (flags & 0x400) new_session();
+    else if (flags & 0x2) set_pgid(0, spawn_pgroup);
+    note_exec();
+  }
   exec_image(gpath, argv, envp);
 }
 
@@ -718,6 +732,8 @@ trap::Sys fork() {
     p.cred = self().cred;
     p.persona = self().persona;
     p.sandboxed = self().sandboxed;
+    p.pgid = self().pgid;
+    p.sid = self().sid;
     memcpy(p.container, self().container, sizeof p.container);
     p.task = slot;
     snprintf(p.path, sizeof p.path, "%s", self().path);
@@ -855,6 +871,54 @@ int host_pids(int32_t* out, int cap) {
   for (auto& p : g->procs)
     if (p.used && !p.exited && p.host_pid > 0 && n < cap) out[n++] = p.host_pid;
   return n;
+}
+
+int32_t pgid_of(int32_t pid) {
+  shm::Hold h(g->lock);
+  Proc* p = pid ? by_pid(pid) : &self();
+  if (!p) return -1;
+  return p->pgid ? p->pgid : kProcessGroup;
+}
+
+int32_t sid_of(int32_t pid) {
+  shm::Hold h(g->lock);
+  Proc* p = pid ? by_pid(pid) : &self();
+  if (!p) return -1;
+  return p->sid ? p->sid : kProcessGroup;
+}
+
+int set_pgid(int32_t pid, int32_t pgid) {
+  if (pgid < 0) return d::EINVAL_;
+  shm::Hold h(g->lock);
+  Proc* p = pid ? by_pid(pid) : &self();
+  if (!p) return d::ESRCH_;
+  p->pgid = pgid ? pgid : p->pid;
+  return 0;
+}
+
+int32_t new_session() {
+  shm::Hold h(g->lock);
+  self().pgid = self().sid = self().pid;
+  return self().pid;
+}
+
+void set_tty_pgrp(uint64_t tty, int32_t pgrp) {
+  shm::Hold h(g->lock);
+  int free_at = -1, oldest = 0;
+  for (int i = 0; i < 32; ++i) {
+    if (g->ttys[i].tty == tty) { g->ttys[i].pgrp = pgrp; return; }
+    if (!g->ttys[i].tty && free_at < 0) free_at = i;
+  }
+  int at = free_at >= 0 ? free_at : oldest;
+  g->ttys[at].tty = tty;
+  g->ttys[at].pgrp = pgrp;
+}
+
+int32_t tty_pgrp(uint64_t tty) {
+  shm::Hold h(g->lock);
+  for (int i = 0; i < 32; ++i)
+    if (g->ttys[i].tty == tty) return g->ttys[i].pgrp;
+  return 0;
 }
 
 int32_t host_pid_of(int32_t pid) {

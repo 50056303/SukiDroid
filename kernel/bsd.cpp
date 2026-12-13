@@ -1229,8 +1229,29 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
     case B_ioctl: {
       // Terminals and pseudo-terminals (tty.cpp): TIOCGETA (isatty, tcgetattr) and the
       // rest, translated; ENOTTY where the descriptor is no terminal.
-      if (int e; tty::ioctl(static_cast<int>(a[0]), static_cast<uint32_t>(a[1]), gp<void>(a[2]), &e))
+      // The foreground group is the guest's (proc.cpp keeps it per terminal): a job-control
+      // shell gives the terminal to the group it made (tcsetpgrp) and checks tcgetpgrp. A
+      // terminal taken as a controlling one (login_tty) starts with the taker's group.
+      const int tfd = static_cast<int>(a[0]);
+      const uint32_t tcmd = static_cast<uint32_t>(a[1]);
+      if (tcmd == 0x80047476u || tcmd == 0x40047477u) {  // TIOCSPGRP, TIOCGPGRP
+        const uint64_t k = tty::key(tfd);
+        if (!k) return Sys::fail(d::ENOTTY_);
+        int32_t group;
+        if (tcmd == 0x80047476u) {
+          memcpy(&group, gp<void>(a[2]), sizeof group);
+          proc::set_tty_pgrp(k, group);
+        } else {
+          group = proc::tty_pgrp(k);
+          if (!group) group = proc::pgid_of(0);
+          memcpy(gp<void>(a[2]), &group, sizeof group);
+        }
+        return Sys::ok();
+      }
+      if (int e; tty::ioctl(tfd, tcmd, gp<void>(a[2]), &e)) {
+        if (!e && tcmd == 0x20007461u) proc::set_tty_pgrp(tty::key(tfd), proc::pgid_of(0));  // TIOCSCTTY
         return e ? Sys::fail(d::err(e)) : Sys::ok();
+      }
       switch (static_cast<uint32_t>(a[1])) {
         case 0x800c6502u:  // SIOCSKEVFILT: the kernel event socket's filter
           return Sys::ok();

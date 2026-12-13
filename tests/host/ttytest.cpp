@@ -3,7 +3,8 @@
 // Host test of tty.cpp (built for Android, run on the device or this machine): a guest's
 // openpty(3) and forkpty(3) through Darwin's ioctls on a real pseudo-terminal (TIOCPTYGRANT,
 // TIOCPTYUNLK, TIOCPTYGNAME), and its termios as Darwin's struct, flags, control characters
-// and speeds, both ways (MTerminal threw "forkpty: 25: Inappropriate ioctl for device").
+// and speeds, both ways (MTerminal threw "forkpty: 25: Inappropriate ioctl for device"), and
+// the key by which a terminal's foreground group is kept.
 //   scripts/test-host.sh
 #include <fcntl.h>
 #include <poll.h>
@@ -105,12 +106,16 @@ int main() {
   char c = 0;
   check("readable", poll(&p, 1, 2000) == 1 && read(slave, &c, 1) == 1 && c == '\r');
 
-  // The foreground group is ikernel's one; a descriptor that is no terminal is ENOTTY.
+  // The foreground group is the guest's (bsd.cpp keeps it by the terminal's key, the same
+  // for the master and its slave); a descriptor that is no terminal is ENOTTY.
   int group = 0;
-  check("TIOCGPGRP", dioctl(slave, 0x40047477, &group) == 0 && group == 1);
+  check("TIOCGPGRP is the caller's", !idroid::tty::ioctl(slave, 0x40047477, &group, &group));
+  check("one key for the master and its slave",
+        idroid::tty::key(master) && idroid::tty::key(master) == idroid::tty::key(slave));
   int pipefd[2];
   check("pipe", pipe(pipefd) == 0);
   check("TIOCGETA on a pipe is ENOTTY", dioctl(pipefd[0], 0x40487413, &t) == ENOTTY);
+  check("a pipe has no key", idroid::tty::key(pipefd[0]) == 0);
   check("not a terminal ioctl", !idroid::tty::ioctl(slave, 0x4004667f /* FIONREAD */, &group, &group));
 
   printf(failures ? "ttytest: %d FAILED\n" : "ttytest: ok\n", failures);

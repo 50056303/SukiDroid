@@ -1247,13 +1247,26 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       return true;
     }
     case B_listxattr: case B_flistxattr: *out = Sys::ok(0); return true;
+    // Groups and sessions are kept per process (proc.cpp), for the job control of shells on
+    // a terminal: a shell makes itself a group, gives the terminal to it (tcsetpgrp) and
+    // checks that tcgetpgrp answers that group; with every group 1 and setpgid doing
+    // nothing, bash ran without job control and zsh printed no prompt. On the host the
+    // processes stay in their group; setsid makes a session there too, for TIOCSCTTY.
     case B_setsid:
       setsid();  // best effort on the host; the guest always becomes a session leader
-      *out = Sys::ok(static_cast<uint64_t>(proc::self_pid()));
+      *out = Sys::ok(static_cast<uint64_t>(proc::new_session()));
       return true;
-    case B_getsid: *out = Sys::ok(static_cast<uint64_t>(a[0] ? a[0] : 1)); return true;
-    case B_setpgid: *out = Sys::ok(); return true;
-    case B_getpgid: case B_getpgrp: *out = Sys::ok(proc::kProcessGroup); return true;
+    case B_getsid: case B_getpgid: {
+      int32_t v = n == B_getsid ? proc::sid_of(static_cast<int32_t>(a[0])) : proc::pgid_of(static_cast<int32_t>(a[0]));
+      *out = v < 0 ? Sys::fail(d::ESRCH_) : Sys::ok(static_cast<uint64_t>(v));
+      return true;
+    }
+    case B_getpgrp: *out = Sys::ok(static_cast<uint64_t>(proc::pgid_of(0))); return true;
+    case B_setpgid: {
+      int e = proc::set_pgid(static_cast<int32_t>(a[0]), static_cast<int32_t>(a[1]));
+      *out = e ? Sys::fail(e) : Sys::ok();
+      return true;
+    }
     case B_setuid: case B_seteuid: case B_setgid: case B_setegid:
     case B_setreuid: case B_setregid: {
       // XNU's rules: the superuser sets any id (setuid/setgid set all three); others

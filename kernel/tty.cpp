@@ -4,6 +4,8 @@
 #include "tty.h"
 
 #include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -182,14 +184,6 @@ bool ioctl(int fd, uint32_t cmd, void* arg, int* err) {
     }
     case 0x40087468: return result(::ioctl(fd, TIOCGWINSZ, arg));  // struct winsize: alike
     case 0x80087467: return result(::ioctl(fd, TIOCSWINSZ, arg));
-    case 0x40047477: {  // TIOCGPGRP: ikernel's one process group (proc::kProcessGroup)
-      if (!isatty(fd)) return result(-1);
-      const int32_t group = 1;
-      memcpy(arg, &group, sizeof group);
-      return true;
-    }
-    case 0x80047476:  // TIOCSPGRP: that group is the foreground one already
-      return result(isatty(fd) ? 0 : -1);
     case 0x80047410: {  // TIOCFLUSH: FREAD 1, FWRITE 2, both 0
       int which = 0;
       if (arg) memcpy(&which, arg, sizeof which);
@@ -204,6 +198,18 @@ bool ioctl(int fd, uint32_t cmd, void* arg, int* err) {
     case 0x2000740e: return result(::ioctl(fd, TIOCNXCL));          // TIOCNXCL
   }
   return false;
+}
+
+uint64_t key(int fd) {
+  if (!isatty(fd)) return 0;
+  constexpr uint64_t kPty = 1ull << 32;
+  unsigned n;
+  if (::ioctl(fd, TIOCGPTN, &n) == 0) return kPty | n;  // a master: its slave's number
+  struct stat st;
+  if (fstat(fd, &st) != 0) return 0;
+  const unsigned maj = major(st.st_rdev), min = minor(st.st_rdev);
+  if (maj >= 136 && maj <= 143) return kPty | ((maj - 136) * 256 + min);  // a slave, /dev/pts/N
+  return st.st_rdev;
 }
 
 }  // namespace idroid::tty

@@ -310,7 +310,7 @@ Sys kern_proc_pid(int32_t pid, uint64_t oldp, uint64_t oldlenp) {
     memcpy(b + 424, &group_count, sizeof group_count);  // e_ucred.cr_ngroups
     put(428, cr.egid);  // e_ucred.cr_groups[0]
     put(560, static_cast<uint32_t>(info.ppid));  // e_ppid
-    put(564, proc::kProcessGroup);              // e_pgid
+    put(564, proc::pgid_of(pid));               // e_pgid
     if (!copy_out(oldp, b, kSize)) return Sys::fail(d::EFAULT_);
   }
   if (!copy_out(oldlenp, &len, sizeof len)) return Sys::fail(d::EFAULT_);
