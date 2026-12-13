@@ -41,6 +41,11 @@ trap::Sys kill(trap::Ctx& c, const uint64_t* a);
 trap::Sys getppid();
 // The guest path of a process's executable (false: no such process).
 bool path_of(int32_t pid, char* out, size_t cap);
+// A process's dyld_all_image_infos (task_info TASK_DYLD_INFO): set at exec from dyld's
+// __all_image_info section, as XNU's exec sets it, and by dyld (proc_info SET_DYLD_IMAGES),
+// as the dyld in the shared cache does when it takes over (iOS 17's). False: no such process.
+void set_dyld_info(uint64_t addr, uint64_t size);
+bool dyld_info_of(int32_t pid, uint64_t* addr, uint64_t* size);
 // The file a process's executable was mapped from at exec. XNU ties a process's code
 // signature to that file (its vnode), not to whatever its path names later: an app
 // reinstalled while it runs keeps the old build's signature until it exits. The process

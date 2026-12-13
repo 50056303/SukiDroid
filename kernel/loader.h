@@ -38,6 +38,9 @@ struct Image {
   uint64_t mh = 0;  // address of the image's mach_header_64
   uint64_t entry = 0;  // LC_UNIXTHREAD pc (dyld), slid
   uint64_t dev = 0, ino = 0;
+  // dyld's dyld_all_image_infos (its __all_image_info section), slid: what XNU's exec gives
+  // the task (task_set_dyld_info) and task_info(TASK_DYLD_INFO) answers. 0 where none.
+  uint64_t all_image_info = 0, all_image_info_size = 0;
 };
 // Maps /usr/lib/dyld (MH_DYLINKER) at a slide. Returns 0 or a Darwin errno.
 int map_dylinker(const char* guest_path, Image* out);

@@ -782,6 +782,16 @@ static int map_macho(const char* guest_path, uint32_t filetype, Image* out) {
       uint64_t vmaddr = rd<uint64_t>(c + 24) + slide, vmsize = rd<uint64_t>(c + 32);
       uint64_t fileoff = rd<uint64_t>(c + 40), filesize = rd<uint64_t>(c + 48);
       uint32_t initprot = rd<uint32_t>(c + 60);
+      if (filetype == 7) {  // dyld's __all_image_info, among the segment's sections
+        const uint32_t nsects = rd<uint32_t>(c + 64);
+        for (uint32_t k = 0; k < nsects && 72 + (k + 1) * 80 <= size; ++k) {
+          const uint8_t* sect = c + 72 + k * 80;
+          if (memcmp(sect, "__all_image_info", 16) == 0) {
+            out->all_image_info = rd<uint64_t>(sect + 32) + slide;
+            out->all_image_info_size = rd<uint64_t>(sect + 40);
+          }
+        }
+      }
       if (vmsize && vmaddr >= vm::kGuestLo) {
         if (!vm::range_in_guest(vmaddr, vmsize)) { close(fd); return 8; }
         uint64_t mapped = 0;

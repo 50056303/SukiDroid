@@ -225,8 +225,17 @@ uint32_t task_info(int task, int32_t flavor, int32_t* out, uint32_t cap) {
       memcpy(out, v, 32);
       return 8;
     }
-    case 17:  // TASK_DYLD_INFO: all_image_info_addr, size, format (none registered)
+    case 17: {  // TASK_DYLD_INFO: all_image_info_addr, all_image_info_size, format (64-bit)
+      // dyld's at exec, or what dyld set since (proc::set_dyld_info): iOS 17's dyld reads it
+      // to hand its state to the dyld in the shared cache, which it switches to at start.
+      uint64_t addr = 0, size = 0;
+      int32_t pid = ipc::pid_of_task(task);
+      if (pid >= 0) proc::dyld_info_of(pid, &addr, &size);
+      memcpy(out, &addr, 8);
+      memcpy(out + 2, &size, 8);
+      out[4] = addr ? 1 : 0;  // TASK_DYLD_ALL_IMAGE_INFO_64
       return cap < 5 ? cap : 5;
+    }
     case 20: {  // MACH_TASK_BASIC_INFO
       uint64_t v[5] = {memsize(), 64ull << 20, 64ull << 20, 0, 0};
       memcpy(out, v, 40);

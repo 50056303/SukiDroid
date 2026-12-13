@@ -77,6 +77,7 @@ struct Proc {
   uint32_t forks;                 // children created (NOTE_FORK)
   char path[256];
   ExecImage image;                // the file the executable was mapped from (see proc.h)
+  uint64_t dyld_info, dyld_info_size;  // dyld_all_image_infos (set_dyld_info)
   char comm[17];                  // the executable's name (p_comm, MAXCOMLEN), from its full path
   Cred cred;                      // inherited by spawned children
   uint32_t persona;               // kNoPersona, or the persona it was spawned into (inherited)
@@ -429,6 +430,7 @@ void exec_image(const char* path_in, const char* const* argv_in, const char* con
   uint64_t sp = loader::build_stack(exe, path_buf, argc, argv, envp, &lo, &hi, th->thread_port);
   loader::Image dyld;
   if (int e = loader::map_dylinker("/usr/lib/dyld", &dyld)) fatal("cannot load dyld: errno %d", e);
+  set_dyld_info(dyld.all_image_info, dyld.all_image_info_size);
 
   // posix_spawn with START_SUSPENDED: hold until task_resume/pid_resume.
   while (true) {
@@ -1185,6 +1187,21 @@ bool image_of(int32_t pid, char* path, size_t cap, ExecImage* out) {
 }
 
 bool is_image_fd(int fd) { return fd >= 0 && fd == g_image_fd; }
+
+void set_dyld_info(uint64_t addr, uint64_t size) {
+  shm::Hold h(g->lock);
+  self().dyld_info = addr;
+  self().dyld_info_size = size;
+}
+
+bool dyld_info_of(int32_t pid, uint64_t* addr, uint64_t* size) {
+  shm::Hold h(g->lock);
+  Proc* p = by_pid(pid);
+  if (!p) return false;
+  *addr = p->dyld_info;
+  *size = p->dyld_info_size;
+  return true;
+}
 
 int32_t ppid_of(int32_t pid) {
   shm::Hold h(g->lock);
