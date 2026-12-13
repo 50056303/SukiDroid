@@ -25,6 +25,7 @@
 #include <linux/futex.h>
 
 #include "commpage.h"
+#include "guest_signals.h"
 #include "isa_compat.h"
 #include "kevent.h"
 #include "loader.h"
@@ -49,6 +50,7 @@ int create_host_thread(pthread_t* t, const pthread_attr_t* attr, void* (*main)(v
   sigemptyset(&set);
   sigaddset(&set, kDumpSignal);
   sigaddset(&set, kSuspendSignal);
+  gsig::block_mirrored(&set);
   pthread_sigmask(SIG_BLOCK, &set, &old);
   int r = pthread_create(t, attr, main, arg);
   pthread_sigmask(SIG_SETMASK, &old, nullptr);
@@ -578,6 +580,10 @@ extern "C" void idroid_signal_dispatch(int sig, siginfo_t* si, void* ctx) {
   uint64_t pc = uc->uc_mcontext.pc;
   if (sig == kDumpSignal) {
     dump_guest_threads(si, uc);
+    return;
+  }
+  if (gsig::forwarded(sig)) {  // one the guest catches (guest_signals.cpp)
+    gsig::host_signal(sig, si);
     return;
   }
   if (sig == kSuspendSignal) {

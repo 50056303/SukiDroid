@@ -3,6 +3,7 @@
 // Guest signals (guest_signals.h).
 #include "guest_signals.h"
 
+#include <signal.h>
 #include <ucontext.h>
 
 #include <atomic>
@@ -16,6 +17,8 @@
 #include "signals.h"
 #include "vm.h"
 
+extern "C" void idroid_signal_entry(int, siginfo_t*, void*);
+
 namespace idroid::gsig {
 namespace {
 
@@ -26,7 +29,7 @@ using trap::Sys;
 constexpr int kSigKill = 9, kSigStop = 17, kSigChld = 20;
 constexpr uint32_t kUnblockable = (1u << (kSigKill - 1)) | (1u << (kSigStop - 1));
 constexpr uint64_t kSigDfl = 0, kSigIgn = 1;
-constexpr int32_t kSaResethand = 0x4, kSaNodefer = 0x10, kSaSiginfo = 0x40;
+constexpr int32_t kSaRestart = 0x2, kSaResethand = 0x4, kSaNodefer = 0x10, kSaSiginfo = 0x40;
 constexpr uint64_t kUcTrad = 1, kUcFlavor = 30;  // _sigtramp's infostyle
 
 // struct __sigaction as the guest's sigaction gives it: the handler, the trampoline
@@ -40,6 +43,36 @@ struct Action {
 Action g_actions[32];
 
 bool caught(int sig) { return g_actions[sig].handler > kSigIgn && g_actions[sig].tramp; }
+
+// Signals whose guest action the host keeps too: those a terminal sends (^C, ^\, ^Z, a
+// resize, a hangup) and those processes send each other (kill, which goes through the
+// host). Their host handler posts them as guest signals (host_signal); where the guest
+// ignores one, so does the host. Others keep the host's action (SIGPIPE: ignored, bsd.cpp).
+constexpr int kMirrored[] = {1, 2, 3, 15, 18, 21, 22, 28, 30, 31};  // HUP INT QUIT TERM TSTP TTIN TTOU WINCH USR1 USR2
+
+bool mirrored(int sig) {
+  for (int m : kMirrored)
+    if (m == sig) return true;
+  return false;
+}
+
+void mirror(int sig) {
+  if (!mirrored(sig)) return;
+  struct sigaction sa;
+  memset(&sa, 0, sizeof sa);
+  sigemptyset(&sa.sa_mask);
+  if (caught(sig)) {
+    sa.sa_sigaction = idroid_signal_entry;
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK | ((g_actions[sig].flags & kSaRestart) ? SA_RESTART : 0);
+  } else {
+    sa.sa_handler = g_actions[sig].handler == kSigIgn ? SIG_IGN : SIG_DFL;
+  }
+  ::sigaction(proc::darwin_signal_to_linux(sig), &sa, nullptr);
+}
+
+// Signals the terminal sent (si_code SI_KERNEL): the host sends them to every process of
+// the terminal's session, XNU to its foreground group only (ready drops the others).
+std::atomic<uint32_t> g_from_tty;
 
 // A Darwin signal frame (XNU's user_sigframe64): siginfo, ucontext, mcontext.
 struct SigInfo {  // user64_siginfo_t, 104 bytes
@@ -128,6 +161,15 @@ int ready(uint32_t mask) {
   while (pending) {
     const int sig = __builtin_ctz(pending) + 1;
     pending &= pending - 1;
+    const uint32_t bit = 1u << (sig - 1);
+    if (caught(sig) && (g_from_tty.fetch_and(~bit, std::memory_order_acq_rel) & bit)) {
+      const uint64_t tty = proc::ctty();
+      const int32_t fg = tty ? proc::tty_pgrp(tty) : 0;
+      if (fg && fg != proc::pgid_of(0)) {  // a background group's: not this process's
+        proc::take_signal(sig);
+        continue;
+      }
+    }
     if (caught(sig)) return sig;
     if (g_actions[sig].handler == kSigIgn || (g_actions[sig].handler == kSigDfl && sig == kSigChld))
       proc::take_signal(sig);
@@ -151,8 +193,28 @@ Sys sigaction(const uint64_t* a) {
     if (!trap::copy_in(&n, a[1], sizeof n)) return Sys::fail(d::EFAULT_);
     n.mask &= ~kUnblockable;
     g_actions[sig] = n;
+    mirror(sig);
   }
   return Sys::ok();
+}
+
+bool handles(int sig) { return sig > 0 && sig < 32 && (g_actions[sig].handler == kSigIgn || caught(sig)); }
+
+bool forwarded(int host_sig) {
+  const int sig = proc::linux_signal_to_darwin(host_sig);  // (Linux's own come back as they are)
+  return sig > 0 && sig < 32 && mirrored(sig) && proc::darwin_signal_to_linux(sig) == host_sig;
+}
+
+void host_signal(int host_sig, const siginfo_t* si) {
+  const int sig = proc::linux_signal_to_darwin(host_sig);
+  const uint32_t bit = 1u << (sig - 1);
+  if (si && si->si_code == SI_KERNEL) g_from_tty.fetch_or(bit, std::memory_order_acq_rel);
+  else g_from_tty.fetch_and(~bit, std::memory_order_acq_rel);
+  proc::post_own_signal(sig);
+}
+
+void block_mirrored(sigset_t* set) {
+  for (int m : kMirrored) sigaddset(set, proc::darwin_signal_to_linux(m));
 }
 
 Sys sigprocmask(Ctx& c, int how, uint64_t set, uint64_t oset) {
@@ -230,7 +292,7 @@ void deliver_pending(Ctx& c) {
 void spawn_attrs(short flags, uint32_t sigdefault, uint32_t sigmask) {
   if (flags & 0x4)
     for (int sig = 1; sig < 32; ++sig)
-      if (sigdefault & (1u << (sig - 1))) g_actions[sig] = Action{};
+      if (sigdefault & (1u << (sig - 1))) g_actions[sig] = Action{}, mirror(sig);
   if (flags & 0x8)
     if (ThreadHost* th = current_thread()) th->sigmask = sigmask & ~kUnblockable;
 }
@@ -240,6 +302,7 @@ void on_exec() {
     if (a.handler == kSigIgn) continue;
     a = Action{};
   }
+  for (int m : kMirrored) mirror(m);
 }
 
 }  // namespace idroid::gsig

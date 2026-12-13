@@ -59,6 +59,7 @@ void set_ctty(uint64_t tty);
 // Guest signals posted to a process (bit sig - 1, Darwin's numbers), which
 // guest_signals.cpp delivers: a child's exit posts SIGCHLD to its parent.
 void post_signal(int32_t pid, int sig);
+void post_own_signal(int sig);          // to this process; async-signal-safe
 uint32_t pending_signals();             // this process's
 bool take_signal(int sig);              // this process's: cleared; whether it was pending
 std::atomic<uint32_t>* pending_word();  // this process's, to wait on (shm::wait)

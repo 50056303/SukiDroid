@@ -899,6 +899,12 @@ void post_signal(int32_t pid, int sig) {
   shm::futex_wake_all(word);
 }
 
+void post_own_signal(int sig) {
+  if (!g || sig <= 0 || sig >= 32) return;
+  self().pending.fetch_or(1u << (sig - 1), std::memory_order_acq_rel);
+  shm::futex_wake_all(&self().pending);
+}
+
 uint32_t pending_signals() { return g ? self().pending.load(std::memory_order_acquire) : 0; }
 
 bool take_signal(int sig) {
@@ -1033,17 +1039,55 @@ trap::Sys wait4(trap::Ctx& c, const uint64_t* a) {
   return trap::Sys::ok(static_cast<uint64_t>(out_pid));
 }
 
+// A signal to this process itself: its handler where it has one (or nothing, where it
+// ignores it), as XNU does; otherwise the host's default action, which is XNU's.
+static trap::Sys kill_self(int dsig, int sig) {
+  if (sig == 0) return trap::Sys::ok();
+  if (sig != SIGKILL && sig != SIGSTOP && sig != SIGCONT && gsig::handles(dsig)) {
+    post_own_signal(dsig);
+    return trap::Sys::ok();
+  }
+  if (::kill(getpid(), sig) != 0) return trap::Sys::fail(d::err(errno));
+  return trap::Sys::ok();
+}
+
+// kill(0, sig) and kill(-pgid, sig): every process of a group (zsh's fg and bg resume a
+// stopped job so, SIGCONT to its group). launchd's group, which every process is in that
+// made none, is not signalled as a whole, nor are all processes (kill(-1)).
+static trap::Sys kill_group(int32_t gpid, int dsig, int sig) {
+  static thread_local pid_t hosts[kMaxProcs];
+  int n = 0;
+  bool me = false;
+  {
+    shm::Hold h(g->lock);
+    const int32_t group = gpid == 0 ? (self().pgid ? self().pgid : kProcessGroup) : -gpid;
+    if (gpid == -1 || group == kProcessGroup) {
+      ILOG(kMissing, "kill to group %d (%d): not sent", gpid, group);
+      return trap::Sys::ok();
+    }
+    for (int k = 0; k < kMaxProcs; ++k) {
+      const Proc& p = g->procs[k];
+      if (!p.used || p.exited || p.host_pid <= 0 || (p.pgid ? p.pgid : kProcessGroup) != group) continue;
+      if (&p == &self()) me = true;
+      else hosts[n++] = p.host_pid;
+    }
+  }
+  if (!n && !me) return trap::Sys::fail(d::ESRCH_);
+  if (sig)
+    for (int i = 0; i < n; ++i) ::kill(hosts[i], sig);
+  return me ? kill_self(dsig, sig) : trap::Sys::ok();
+}
+
 // kill(pid, signum, posix)
 trap::Sys kill(trap::Ctx& c, const uint64_t* a) {
   int32_t gpid = static_cast<int32_t>(a[0]);
-  int sig = darwin_signal_to_linux(static_cast<int>(a[1]));
+  const int dsig = static_cast<int>(a[1]);
+  if (dsig < 0 || dsig >= 32) return trap::Sys::fail(d::EINVAL_);
+  int sig = darwin_signal_to_linux(dsig);
+  if (gpid <= 0) return kill_group(gpid, dsig, sig);
   pid_t hpid;
   {
     shm::Hold h(g->lock);
-    if (gpid <= 0) {
-      ILOG(kMissing, "kill to group %d", gpid);
-      return trap::Sys::ok();
-    }
     Proc* p = by_pid(gpid);
     if (!p) return trap::Sys::fail(d::ESRCH_);
     hpid = p->host_pid;
@@ -1061,10 +1105,7 @@ trap::Sys kill(trap::Ctx& c, const uint64_t* a) {
       shm::wake_all(&p->suspend_seq);
     }
   }
-  if (gpid == self().pid && sig != SIGKILL && sig != SIGSTOP && sig != SIGCONT) {
-    ILOG(kMissing, "kill(self, %d): guest signal delivery not implemented", static_cast<int>(a[1]));
-    return trap::Sys::ok();
-  }
+  if (gpid == self().pid) return kill_self(dsig, sig);
   if (::kill(hpid, sig) != 0) return trap::Sys::fail(d::err(errno));
   if (sig == SIGKILL) {
     // Its parent looks for dead children when the process events change: tell it once

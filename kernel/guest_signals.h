@@ -7,8 +7,12 @@
 // a Darwin signal frame on its stack, and it enters the handler's trampoline (_sigtramp),
 // which calls the handler and then sigreturn, which takes them back. sigsuspend waits for
 // one. A job-control shell waits for its children so (zsh printed no prompt without).
-// Host signals (^C at a terminal) keep the host's action.
+// A terminal's signals (^C, ^Z, a resize) and those processes send each other come as host
+// signals: where the guest catches one, its host handler posts it (host_signal); where the
+// guest ignores one, so does the host; else the host's default action is XNU's.
 #pragma once
+#include <signal.h>
+
 #include <cstdint>
 
 #include "trap.h"
@@ -31,5 +35,15 @@ void deliver_pending(trap::Ctx& c);
 void on_exec();
 // posix_spawn's child: POSIX_SPAWN_SETSIGDEF (0x4) and POSIX_SPAWN_SETSIGMASK (0x8).
 void spawn_attrs(short flags, uint32_t sigdefault, uint32_t sigmask);
+
+// Whether the guest catches or ignores a signal (Darwin's number): not its default action.
+bool handles(int sig);
+// A host signal whose host handler is the guest's (one the guest catches): host_signal,
+// from the signal entry (async-signal-safe), posts it to this process.
+bool forwarded(int host_sig);
+void host_signal(int host_sig, const siginfo_t* si);
+// Adds those host signals to a set: the kernel's own threads block them, so that one
+// reaches a guest thread, whose call it ends (EINTR) as XNU's would.
+void block_mirrored(sigset_t* set);
 
 }  // namespace idroid::gsig

@@ -29,7 +29,12 @@
 //    and ikernel maps the arm64e slice at its offset in the file;
 //  - a child's exit enters the parent's SIGCHLD handler in sigsuspend, which then returns
 //    EINTR, as zsh waits for its jobs (it printed no prompt without); sigaction gives the
-//    old action back and sigprocmask the old mask.
+//    old action back and sigprocmask the old mask; two children's SIGCHLDs that merge into
+//    one let the handler reap both (wait4 WNOHANG waits for a child that has exited but is
+//    not yet gone: zsh stopped after a pipeline);
+//  - kill(getpid()) enters the handler before kill returns; kill(-pgid, SIGINT) reaches a
+//    process of the group through the host, into its handler (^C in a terminal comes so), and
+//    a signal a process ignores is ignored there too.
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <errno.h>
@@ -97,6 +102,16 @@ static int script_child(int argc, char** argv) {
 // SIGCHLD's handler (the check at the end of main).
 static volatile sig_atomic_t g_chld;
 static void on_chld(int sig) { g_chld = sig; }
+// A handler that reaps as zsh's does (WNOHANG until none is left), counting the children.
+static volatile sig_atomic_t g_reaped;
+static void on_chld_reap(int sig) {
+  (void)sig;
+  int st;
+  while (waitpid(-1, &st, WNOHANG) > 0) ++g_reaped;
+}
+static volatile sig_atomic_t g_usr1, g_int;
+static void on_usr1(int sig) { g_usr1 = sig; }
+static void on_int(int sig) { g_int = sig; }
 
 int main(int argc, char** argv) {
   if (argc > 1 && !strcmp(argv[1], "--script-child")) return script_child(argc, argv);
@@ -879,6 +894,80 @@ int main(int argc, char** argv) {
              WEXITSTATUS(st) == 3 && none_left;
     printf("SIGCHLD: sigaction %d mask %d handler %d sigsuspend %d (%d) child %d status %#x none left %d -> %s\n",
            set_ok, mask_ok, (int)g_chld, r, e, (int)w, st, none_left, ok ? "ok" : "FAIL");
+    bad += !ok;
+  }
+
+  // Two children's SIGCHLDs merge into one: the handler's WNOHANG loop reaps both.
+  {
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_chld_reap;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGCHLD, &sa, NULL);
+    sigset_t block, before;
+    sigemptyset(&block);
+    sigaddset(&block, SIGCHLD);
+    sigprocmask(SIG_BLOCK, &block, &before);
+    g_reaped = 0;
+    alarm(10);
+    pid_t a = fork();
+    if (a == 0) _exit(0);
+    pid_t b = fork();
+    if (b == 0) _exit(0);
+    sigset_t wait = before;
+    sigdelset(&wait, SIGCHLD);
+    while (g_reaped < 2) sigsuspend(&wait);
+    alarm(0);
+    sigprocmask(SIG_SETMASK, &before, NULL);
+    signal(SIGCHLD, SIG_DFL);
+    int ok = g_reaped == 2;
+    printf("SIGCHLD of two children: reaped %d -> %s\n", (int)g_reaped, ok ? "ok" : "FAIL");
+    bad += !ok;
+  }
+
+  // kill(getpid()): the handler, before kill returns.
+  {
+    g_usr1 = 0;
+    signal(SIGUSR1, on_usr1);
+    int r = kill(getpid(), SIGUSR1);
+    int entered = g_usr1;
+    signal(SIGUSR1, SIG_DFL);
+    int ok = r == 0 && entered == SIGUSR1;
+    printf("kill(self, SIGUSR1): %d handler %d -> %s\n", r, entered, ok ? "ok" : "FAIL");
+    bad += !ok;
+  }
+
+  // SIGINT to a child's own group comes through the host into its handler; SIGTERM, which
+  // it ignores, does nothing.
+  {
+    int ready[2];
+    pipe(ready);
+    alarm(10);
+    pid_t pid = fork();
+    if (pid == 0) {
+      g_int = 0;
+      signal(SIGINT, on_int);
+      signal(SIGTERM, SIG_IGN);
+      setpgid(0, 0);
+      sigset_t none;
+      sigemptyset(&none);
+      write(ready[1], "r", 1);
+      while (!g_int) sigsuspend(&none);
+      _exit(g_int == SIGINT ? 7 : 1);
+    }
+    char c;
+    int got = read(ready[0], &c, 1) == 1;
+    int term = kill(pid, SIGTERM);
+    usleep(100000);
+    int group = kill(-pid, SIGINT);
+    int st = 0;
+    pid_t w = waitpid(pid, &st, 0);
+    alarm(0);
+    close(ready[0]);
+    close(ready[1]);
+    int ok = got && term == 0 && group == 0 && w == pid && WIFEXITED(st) && WEXITSTATUS(st) == 7;
+    printf("SIGINT to a group: ready %d SIGTERM %d kill(-pgid) %d child %d status %#x -> %s\n", got, term, group,
+           (int)w, st, ok ? "ok" : "FAIL");
     bad += !ok;
   }
 
