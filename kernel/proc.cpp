@@ -990,7 +990,27 @@ trap::Sys wait4(trap::Ctx& c, const uint64_t* a) {
     r = waitpid(hpid, &st, options);
   } while (r < 0 && errno == EINTR);
   if (r < 0) return trap::Sys::fail(d::err(errno));
-  if (r == 0) return trap::Sys::ok(0);
+  if (r == 0) {
+    // A child that has exited as the guest sees it (on_exit, which posts SIGCHLD) is the
+    // host's zombie a moment later. XNU raises SIGCHLD with the zombie, so a handler's
+    // wait4(WNOHANG) finds every child that signalled; here it waits that moment (a second
+    // at most). zsh, whose handler reaps in a WNOHANG loop, lost the second child of a
+    // pipeline, whose SIGCHLD had merged with the first's, and waited for it for good.
+    pid_t dying = 0;
+    {
+      shm::Hold h(g->lock);
+      for (int k = 0; k < kMaxProcs && !dying; ++k) {
+        const Proc& p = g->procs[k];
+        if (p.used && p.exited && p.ppid == self().pid && p.host_pid > 0 && (gpid <= 0 || p.pid == gpid))
+          dying = p.host_pid;
+      }
+    }
+    for (int i = 0; dying && r == 0 && i < 1000; ++i) {
+      usleep(1000);
+      r = waitpid(dying, &st, options);
+    }
+    if (r <= 0) return trap::Sys::ok(0);
+  }
   int32_t out_pid = 0;
   int reap_task = -1;
   {

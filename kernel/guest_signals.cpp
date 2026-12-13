@@ -3,7 +3,6 @@
 // Guest signals (guest_signals.h).
 #include "guest_signals.h"
 
-#include <sys/wait.h>
 #include <ucontext.h>
 
 #include <atomic>
@@ -122,27 +121,13 @@ void enter(Ctx& c, int sig, uint32_t restore) {
        (unsigned long long)m.pc, (unsigned long long)frame);
 }
 
-// Whether a child of this process has ended and can be reaped. XNU raises SIGCHLD then; a
-// child posts it as it exits, a moment before its host process is gone, and a handler that
-// reaped too soon found nothing and waited for good (zsh after `( clear )`).
-bool child_reapable() {
-  siginfo_t si;
-  memset(&si, 0, sizeof si);
-  return waitid(P_ALL, 0, &si, WEXITED | WNOHANG | WNOWAIT) == 0 && si.si_pid != 0;
-}
-
-// A pending signal the mask lets through that has a handler (0: none); SIGCHLD only once a
-// child can be reaped (*early: it is pending, not yet). Pending signals whose action is to
-// ignore them (SIG_IGN, or SIGCHLD's default) are dropped on the way.
-int ready(uint32_t mask, bool* early = nullptr) {
+// A pending signal the mask lets through that has a handler (0: none). Pending signals
+// whose action is to ignore them (SIG_IGN, or SIGCHLD's default) are dropped on the way.
+int ready(uint32_t mask) {
   uint32_t pending = proc::pending_signals() & ~mask;
   while (pending) {
     const int sig = __builtin_ctz(pending) + 1;
     pending &= pending - 1;
-    if (caught(sig) && sig == kSigChld && !child_reapable()) {
-      if (early) *early = true;
-      continue;
-    }
     if (caught(sig)) return sig;
     if (g_actions[sig].handler == kSigIgn || (g_actions[sig].handler == kSigDfl && sig == kSigChld))
       proc::take_signal(sig);
@@ -198,23 +183,17 @@ Sys sigsuspend(Ctx& c, const uint64_t* a) {
   const uint32_t mask = static_cast<uint32_t>(a[0]) & ~kUnblockable;
   const uint32_t saved = c.th ? c.th->sigmask : 0;
   if (c.th) c.th->sigmask = mask;
-  int early_waits = 0;
   for (;;) {
     std::atomic<uint32_t>* word = proc::pending_word();
     const uint32_t seen = word->load(std::memory_order_acquire);
-    bool early = false;
-    int sig = ready(mask, &early);
-    // A SIGCHLD whose child is still going: wait a moment for it to be gone (2 ms at a time),
-    // and after a second give it to the handler all the same.
-    if (!sig && early && ++early_waits > 500 && caught(kSigChld)) sig = kSigChld;
-    if (sig && c.th && proc::take_signal(sig)) {
+    if (const int sig = ready(mask); sig && c.th && proc::take_signal(sig)) {
       c.th->sigmask = saved;
       c.deliver_sig = sig;
       return Sys::fail(d::EINTR_);
     }
     // Nothing to enter yet: wait for a signal to be posted (with no handler at all, as a
     // dispatch_main thread, that is for good).
-    shm::wait(word, seen, early ? 2000000 : -1);
+    shm::wait(word, seen, -1);
   }
 }
 
