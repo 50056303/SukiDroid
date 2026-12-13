@@ -671,6 +671,14 @@ elif [ ! -f "$Q/prepared-2" ]; then
 	: >"$Q/prepared-2"
 fi
 
+# The login shell, which terminal apps start through login(1): Procursus's preparation
+# makes it zsh, which waits for good on a signal ikernel does not deliver yet (sigsuspend
+# for its SIGCHLD; no prompt ever came), and bash dies at its start. dash needs no signal.
+# Once (shell-1): chsh afterwards is the user's.
+if [ ! -f "$Q/shell-1" ] && [ -f "$Q/prepared-2" ]; then
+	/usr/bin/chsh -s /bin/sh mobile && /usr/bin/chsh -s /bin/sh root && : >"$Q/shell-1"
+fi
+
 if [ -s "$Q/password" ]; then
 	/usr/sbin/pw usermod 501 -h 0 <"$Q/password" &&
 		/usr/sbin/pw usermod 0 -h 0 <"$Q/password" &&

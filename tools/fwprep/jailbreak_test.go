@@ -202,7 +202,7 @@ func TestJailbreakInstallAndRemove(t *testing.T) {
 	}
 	// A root prepared before scripts ran prepares again, once; and libkrw0's missing plugin
 	// does not stop apt.
-	for _, want := range []string{"prepared-2", "debianutils.postinst configure", "for p in apt dash zsh bash vi", "chsh -s /usr/bin/zsh root", "install -y -f $(cat", "mend\n", "Reverse Provides:"} {
+	for _, want := range []string{"prepared-2", "debianutils.postinst configure", "for p in apt dash zsh bash vi", "chsh -s /usr/bin/zsh root", "chsh -s /bin/sh mobile", "shell-1", "install -y -f $(cat", "mend\n", "Reverse Provides:"} {
 		if !strings.Contains(read(jbinitPath), want) {
 			t.Errorf("idroid-jbinit lacks %q", want)
 		}
