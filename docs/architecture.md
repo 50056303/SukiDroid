@@ -227,6 +227,28 @@ the app's network access:
   `en0`, so a QUIC flow finds its path. `configd` gets no list, as it crashes at its start
   with `en0` in one.
 
+## Terminals and signals
+
+Terminal apps (MTerminal, NewTerm, Filza's terminal) open a pseudo-terminal and start a
+shell on it, often through `login(1)`:
+
+- **Pseudo-terminals (`kernel/tty.cpp`).** A guest opens the host's `/dev/ptmx` and the
+  slave it names; Darwin's pseudo-terminal and `termios` ioctls (`TIOCPTYGNAME`,
+  `TIOCGETA`, ...) are translated, `struct termios` included. A process's controlling
+  terminal is kept (`TIOCSCTTY`, inherited, dropped by `setsid`), and `/dev/tty` is it.
+- **Process groups and sessions (`kernel/proc.cpp`)** are the guest's (`setpgid`, `setsid`,
+  `POSIX_SPAWN_SETPGROUP`), with each terminal's foreground group (`tcsetpgrp`), as a
+  job-control shell sets and checks them. Host processes stay in the session's group.
+- **Signals (`kernel/guest_signals.cpp`).** Handlers are entered as XNU's `sendsig` enters
+  them (a Darwin signal frame, `_sigtramp`, `sigreturn`), where the guest next makes a call;
+  `sigsuspend` waits for one. A child's exit posts `SIGCHLD` to its parent. For the signals a
+  terminal sends and processes send each other (`SIGINT`, `SIGTSTP`, `SIGWINCH`, `SIGHUP`,
+  `SIGTERM`, ...), the host's action follows the guest's: a host handler posts the ones it
+  catches, and a terminal's go to its foreground group only. `kill` reaches a process group.
+- **Locales.** iOS has one `LC_CTYPE`, `/usr/share/locale/UTF-8`'s; the jailbreak links the
+  usual `language_REGION.UTF-8` names to it, which terminal apps give `LANG` (readline, in
+  bash, dies where `setlocale` fails).
+
 ## Host links (panel & audio)
 
 - **Panel link (`kernel/hostlink.h`).** A TCP socket on `127.0.0.1:27042` served by the
@@ -252,6 +274,7 @@ the app's network access:
 | `kernel/ipc.cpp`, `mig.cpp` | ports, rights, messages, port sets, timers; MIG routines of kernel objects |
 | `kernel/threads.cpp`, `kevent.cpp` | pthreads, the workqueue, semaphores; `kqueue`, `kevent`, workloops |
 | `kernel/proc.cpp`, `shm.cpp`, `vm.cpp`, `memobj.cpp` | processes; the shared arena and its locks; the guest address space; memory entries |
+| `kernel/guest_signals.cpp`, `tty.cpp` | guest signals (handlers, masks, `sigsuspend`, `sigreturn`); terminals and pseudo-terminals |
 | `kernel/iokit.cpp`, `iosurface.cpp`, `hostlink.cpp` | IOKit registry and user clients (framebuffer, HID, keybag); IOSurface; the panel link and the audio link |
 | `kernel/isa_compat.cpp`, `codesign.cpp`, `gpu.cpp` | software fallbacks for missing Armv8.3 instructions; code-signing stubs; GPU IOKit transport |
 | `kernel/gen/` | trap and MIG routine names, generated from XNU's tables (`tools/gen_*_names.py`) |
