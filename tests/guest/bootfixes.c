@@ -26,7 +26,10 @@
 //  - getifaddrs lists lo0 and en0 (NECP's interface, index 4), and if_indextoname and
 //    if_nametoindex answer from it (Network.framework's QUIC found no path without);
 //  - it runs at all: it is built fat (arm64 and arm64e, scripts/build-guest.sh), as Filza is,
-//    and ikernel maps the arm64e slice at its offset in the file.
+//    and ikernel maps the arm64e slice at its offset in the file;
+//  - a child's exit enters the parent's SIGCHLD handler in sigsuspend, which then returns
+//    EINTR, as zsh waits for its jobs (it printed no prompt without); sigaction gives the
+//    old action back and sigprocmask the old mask.
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <errno.h>
@@ -37,6 +40,7 @@
 #include <netinet/in.h>
 #include <mach/mach.h>
 #include <pthread.h>
+#include <signal.h>
 #include <spawn.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -89,6 +93,10 @@ static int script_child(int argc, char** argv) {
              ? 0
              : 3;
 }
+
+// SIGCHLD's handler (the check at the end of main).
+static volatile sig_atomic_t g_chld;
+static void on_chld(int sig) { g_chld = sig; }
 
 int main(int argc, char** argv) {
   if (argc > 1 && !strcmp(argv[1], "--script-child")) return script_child(argc, argv);
@@ -836,6 +844,38 @@ int main(int argc, char** argv) {
     int ok = r == 0 && lo && en && got && !strcmp(name, "en0") && index == 4;
     printf("getifaddrs: r=%d lo0=%d en0=%d if_indextoname(4)=%s if_nametoindex(en0)=%u -> %s\n", r, lo, en,
            got ? name : "(null)", index, ok ? "ok" : "FAIL");
+    bad += !ok;
+  }
+
+  // SIGCHLD: the handler is entered in sigsuspend, which returns EINTR.
+  {
+    struct sigaction sa, old;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = on_chld;
+    sigemptyset(&sa.sa_mask);
+    int set_ok = sigaction(SIGCHLD, &sa, NULL) == 0 && sigaction(SIGCHLD, NULL, &old) == 0 && old.sa_handler == on_chld;
+    sigset_t block, before, during;
+    sigemptyset(&block);
+    sigaddset(&block, SIGCHLD);
+    sigprocmask(SIG_BLOCK, &block, &before);
+    sigprocmask(SIG_BLOCK, NULL, &during);
+    int mask_ok = sigismember(&during, SIGCHLD) == 1;
+    g_chld = 0;
+    alarm(10);  // were it never entered: the host's SIGALRM ends the test, which fails
+    pid_t pid = fork();
+    if (pid == 0) _exit(3);
+    sigset_t wait = before;
+    sigdelset(&wait, SIGCHLD);
+    int r = sigsuspend(&wait), e = errno;
+    alarm(0);
+    int st = 0;
+    pid_t w = waitpid(pid, &st, 0);
+    sigprocmask(SIG_SETMASK, &before, NULL);
+    signal(SIGCHLD, SIG_DFL);
+    int ok = set_ok && mask_ok && g_chld == SIGCHLD && r == -1 && e == EINTR && w == pid && WIFEXITED(st) &&
+             WEXITSTATUS(st) == 3;
+    printf("SIGCHLD: sigaction %d mask %d handler %d sigsuspend %d (%d) child %d status %#x -> %s\n", set_ok, mask_ok,
+           (int)g_chld, r, e, (int)w, st, ok ? "ok" : "FAIL");
     bad += !ok;
   }
 

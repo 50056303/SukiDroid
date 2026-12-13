@@ -25,6 +25,7 @@
 
 #include "commpage.h"
 #include "darwin.h"
+#include "guest_signals.h"
 #include "ipc.h"
 #include "kevent.h"
 #include "loader.h"
@@ -80,6 +81,7 @@ struct Proc {
   bool task_gone;                 // its task (port space) has been destroyed
   bool sandboxed;                 // a sandbox profile was applied to it (inherited); see set_sandboxed
   int32_t pgid, sid;              // process group and session (inherited; 0 is kProcessGroup)
+  std::atomic<uint32_t> pending;  // guest signals posted to it (bit sig - 1), not yet taken
   char container[512];            // sandbox data container path, if containerized
 };
 
@@ -356,6 +358,7 @@ void exec_image(const char* path_in, const char* const* argv_in, const char* con
   }
 
   ILOG(kLoad, "exec %s: fd0 %s", path_buf, fcntl(0, F_GETFD) >= 0 ? "open" : "closed");
+  gsig::on_exec();
   iosurface::reset();
   gpu::reset();
   loader::reset_and_map_shared_cache(loader::shared_cache_dir());
@@ -414,12 +417,15 @@ void on_exit(int status) {
   if (!g) return;
   if (self().pid == 1 || log_on(Log::kLoad))
     logf("ikernel: pid %d (%s) exits, status %#x", self().pid, self().path, status);
+  int32_t parent;
   {
     shm::Hold h(g->lock);
     self().status = status;
     self().exited = true;  // its task slot may be reused; the entry waits for the reaper
+    parent = self().ppid;
   }
   shm::wake_all(&g->events);
+  if (parent > 0) post_signal(parent, 20);  // SIGCHLD
   ipc::task_destroy(self().task);
   self().task_gone = true;
 }
@@ -464,6 +470,7 @@ bool poll_children() {
     }
     if (task >= 0) ipc::task_destroy(task);
     shm::wake_all(&g->events);
+    post_signal(self().pid, 20);  // SIGCHLD
   }
   return running;
 }
@@ -480,7 +487,7 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
   short flags = 0;
   int32_t spawn_pgroup = 0;
   uint64_t fa = 0, pa = 0;
-  uint32_t sigmask = 0;
+  uint32_t sigdefault = 0, sigmask = 0;
   uint32_t persona[4] = {};
   bool have_persona = false;
   bool spawn_sandbox = false;
@@ -535,11 +542,11 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
     if (attr) {
       // _posix_spawnattr: psa_flags, padding, psa_sigdefault, psa_sigmask, psa_pgroup, ...
       memcpy(&flags, reinterpret_cast<void*>(attr), 2);
+      memcpy(&sigdefault, reinterpret_cast<uint8_t*>(attr) + 4, 4);
       memcpy(&sigmask, reinterpret_cast<uint8_t*>(attr) + 8, 4);
       memcpy(&spawn_pgroup, reinterpret_cast<uint8_t*>(attr) + 12, 4);
     }
   }
-  (void)sigmask;
   bool setexec = flags & 0x40;
   char** argv = copy_strings(a[3]);
   const char* added[kGuestEnvMax];
@@ -702,6 +709,7 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
       if (!keep[fd] && fd != kLogFd) close(fd);
   }
   if (flags & 0x400) setsid();  // SETSID
+  gsig::spawn_attrs(flags, sigdefault, sigmask);
   if (setexec) {  // the spawn's group and session, on this process itself
     if (flags & 0x400) new_session();
     else if (flags & 0x2) set_pgid(0, spawn_pgroup);
@@ -872,6 +880,28 @@ int host_pids(int32_t* out, int cap) {
     if (p.used && !p.exited && p.host_pid > 0 && n < cap) out[n++] = p.host_pid;
   return n;
 }
+
+void post_signal(int32_t pid, int sig) {
+  if (sig <= 0 || sig >= 32) return;
+  std::atomic<uint32_t>* word = nullptr;
+  {
+    shm::Hold h(g->lock);
+    Proc* p = by_pid(pid);
+    if (!p || p->exited) return;
+    p->pending.fetch_or(1u << (sig - 1), std::memory_order_acq_rel);
+    word = &p->pending;
+  }
+  shm::wake_all(word);
+}
+
+uint32_t pending_signals() { return g ? self().pending.load(std::memory_order_acquire) : 0; }
+
+bool take_signal(int sig) {
+  const uint32_t bit = 1u << (sig - 1);
+  return self().pending.fetch_and(~bit, std::memory_order_acq_rel) & bit;
+}
+
+std::atomic<uint32_t>* pending_word() { return &self().pending; }
 
 int32_t pgid_of(int32_t pid) {
   shm::Hold h(g->lock);

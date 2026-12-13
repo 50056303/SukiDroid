@@ -31,6 +31,7 @@
 #include "commpage.h"
 #include "darwin.h"
 #include "loader.h"
+#include "guest_signals.h"
 #include "tty.h"
 #include "log.h"
 #include "memobj.h"
@@ -1481,16 +1482,15 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
       memcpy(gp<uint8_t>(a[1]), &rl, 16);
       return Sys::ok();
     }
-    case B_sigsuspend: case B_sigsuspend_nocancel: {
-      // No guest signals are delivered yet: the thread waits for good (dispatch_main).
-      static uint32_t never = 0;
-      while (true) syscall(SYS_futex, &never, FUTEX_WAIT_PRIVATE, 0, nullptr, nullptr, 0);
-    }
-    case B_sigaction: case B_sigprocmask: case B_sigaltstack: case B___pthread_sigmask:
-    case B___sigwait:
-      // Guest signal delivery is not there yet; record nothing, succeed.
-      if (n == B_sigaction && a[2]) memset(gp<uint8_t>(a[2]), 0, 16);
-      if ((n == B_sigprocmask || n == B___pthread_sigmask) && a[2]) memset(gp<uint8_t>(a[2]), 0, 4);
+    // Guest signals (guest_signals.cpp): handlers, masks, and the signals posted to the
+    // process (a child's exit) entered at the end of a call or in sigsuspend.
+    case B_sigsuspend: case B_sigsuspend_nocancel: return gsig::sigsuspend(c, a);
+    case B_sigreturn: return gsig::sigreturn(c, a);
+    case B_sigaction: return gsig::sigaction(a);
+    case B_sigprocmask: case B___pthread_sigmask:
+      return gsig::sigprocmask(c, static_cast<int>(a[0]), a[1], a[2]);
+    case B_sigaltstack: case B___sigwait:
+      // No alternate stack (frames go on the thread's own) and no synchronous waits yet.
       return Sys::ok();
     case B_kill: return proc::kill(c, a);
     case B___pthread_kill:

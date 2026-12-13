@@ -14,6 +14,7 @@
 #include <cstring>
 
 #include "darwin.h"
+#include "guest_signals.h"
 #include "identity.h"
 #include "ipc.h"
 #include "log.h"
@@ -387,8 +388,7 @@ bool misc_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       *out = Sys::ok();
       return true;
     case B_sigpending:
-      if (a[0]) memset(gp<uint8_t>(a[0]), 0, 4);
-      *out = Sys::ok();
+      *out = gsig::sigpending(a);
       return true;
     case B_task_read_for_pid:
     case B_task_inspect_for_pid:

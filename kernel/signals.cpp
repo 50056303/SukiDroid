@@ -291,6 +291,7 @@ ThreadHost* thread_prepare() {
   memset(th, 0, offsetof(ThreadHost, fast_q));
   th->fast_uc.uc_mcontext.fault_address = 0;
   th->magic = ThreadHost::kMagic;
+  th->sigmask = 0;
   uint64_t x18;
   asm volatile("mov %0, x18" : "=r"(x18));
   th->host_x18 = x18;

@@ -11,6 +11,7 @@
 #include <cstring>
 
 #include "commpage.h"
+#include "guest_signals.h"
 #include "gen/trap_names.inc"
 #include "log.h"
 #include "signals.h"
@@ -111,6 +112,7 @@ void dispatch(ucontext_t* uc) {
        bsd_name(n), (unsigned long long)a[0], (unsigned long long)a[1], (unsigned long long)a[2],
        (unsigned long long)a[3], r.err ? "errno " : "",
        (unsigned long long)(r.err ? static_cast<uint64_t>(r.err) : r.v0));
+  if (c.restored) return;  // sigreturn: the registers are the frame's
   constexpr uint64_t kCarry = 1ull << 29;
   if (r.err) {
     x[0] = static_cast<uint64_t>(r.err);
@@ -120,6 +122,7 @@ void dispatch(ucontext_t* uc) {
     x[1] = r.v1;
     uc->uc_mcontext.pstate &= ~kCarry;
   }
+  gsig::deliver_pending(c);
 }
 
 void guest_crashed(int sig) {

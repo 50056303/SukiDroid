@@ -52,6 +52,12 @@ int32_t sid_of(int32_t pid);
 int set_pgid(int32_t pid, int32_t pgid);
 // setsid(): the caller leads a new session and group of its pid. Returns that pid.
 int32_t new_session();
+// Guest signals posted to a process (bit sig - 1, Darwin's numbers), which
+// guest_signals.cpp delivers: a child's exit posts SIGCHLD to its parent.
+void post_signal(int32_t pid, int sig);
+uint32_t pending_signals();             // this process's
+bool take_signal(int sig);              // this process's: cleared; whether it was pending
+std::atomic<uint32_t>* pending_word();  // this process's, to wait on (shm::wait)
 // A terminal's foreground process group (tcsetpgrp / tcgetpgrp), by a key for the terminal
 // (tty.cpp's): 0 where none was set.
 void set_tty_pgrp(uint64_t tty, int32_t pgrp);

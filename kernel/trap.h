@@ -22,6 +22,8 @@ struct Ctx {
   ucontext_t* uc;
   ThreadHost* th;
   uint64_t* x() { return reinterpret_cast<uint64_t*>(uc->uc_mcontext.regs); }
+  int deliver_sig = 0;    // a signal the call took for the guest, to enter on the way out
+  bool restored = false;  // the call set every register (sigreturn): no result to write
 };
 
 // A BSD result: err == 0 -> v0 (and v1 for the calls that return two values).
