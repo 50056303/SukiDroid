@@ -31,7 +31,9 @@ void to_host(const DarwinTermios& guest, termios* out);
 bool ioctl(int fd, uint32_t cmd, void* arg, int* err);
 
 // Which terminal a descriptor is, the same for a pseudo-terminal's master and its slave:
-// 0 for no terminal.
+// 0 for no terminal. /dev/tty is the terminal behind it (TIOCGDEV), or kControlling where
+// the host will not say: then it is the caller's controlling terminal (proc::ctty).
+inline constexpr uint64_t kControlling = 1ull << 33;
 uint64_t key(int fd);
 
 }  // namespace idroid::tty

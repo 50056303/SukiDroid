@@ -8,6 +8,8 @@
 //   scripts/test-host.sh
 #include <fcntl.h>
 #include <poll.h>
+#include <sys/ioctl.h>
+#include <sys/wait.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -112,6 +114,23 @@ int main() {
   check("TIOCGPGRP is the caller's", !idroid::tty::ioctl(slave, 0x40047477, &group, &group));
   check("one key for the master and its slave",
         idroid::tty::key(master) && idroid::tty::key(master) == idroid::tty::key(slave));
+  // /dev/tty is the terminal it stands for (dash keeps it open for its jobs; keyed as
+  // itself, one shell's foreground group was every shell's): a child that takes the slave
+  // as its controlling terminal finds the slave's key there, or kControlling where the
+  // host will not say (bsd.cpp then asks proc::ctty).
+  pid_t child = fork();
+  if (child == 0) {
+    if (setsid() < 0 || ioctl(slave, TIOCSCTTY, 0) < 0) _exit(2);
+    int tty = open("/dev/tty", O_RDWR);
+    if (tty < 0) _exit(3);
+    const uint64_t k = idroid::tty::key(tty);
+    _exit(k == idroid::tty::key(slave) || k == idroid::tty::kControlling ? 0 : 4);
+  }
+  int st = -1;
+  check("fork", child > 0 && waitpid(child, &st, 0) == child);
+  if (WIFEXITED(st) && WEXITSTATUS(st) == 2) printf("ttytest: no TIOCSCTTY here: /dev/tty skipped\n");
+  else check("/dev/tty is its terminal's key", WIFEXITED(st) && WEXITSTATUS(st) == 0);
+
   int pipefd[2];
   check("pipe", pipe(pipefd) == 0);
   check("TIOCGETA on a pipe is ENOTTY", dioctl(pipefd[0], 0x40487413, &t) == ENOTTY);

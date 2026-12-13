@@ -1235,8 +1235,14 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
       // terminal taken as a controlling one (login_tty) starts with the taker's group.
       const int tfd = static_cast<int>(a[0]);
       const uint32_t tcmd = static_cast<uint32_t>(a[1]);
+      auto key = [](int fd) {  // /dev/tty, where the host will not say whose: the caller's
+        const uint64_t k = tty::key(fd);
+        if (k != tty::kControlling) return k;
+        const uint64_t mine = proc::ctty();
+        return mine ? mine : k;
+      };
       if (tcmd == 0x80047476u || tcmd == 0x40047477u) {  // TIOCSPGRP, TIOCGPGRP
-        const uint64_t k = tty::key(tfd);
+        const uint64_t k = key(tfd);
         if (!k) return Sys::fail(d::ENOTTY_);
         int32_t group;
         if (tcmd == 0x80047476u) {
@@ -1250,7 +1256,12 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
         return Sys::ok();
       }
       if (int e; tty::ioctl(tfd, tcmd, gp<void>(a[2]), &e)) {
-        if (!e && tcmd == 0x20007461u) proc::set_tty_pgrp(tty::key(tfd), proc::pgid_of(0));  // TIOCSCTTY
+        if (!e && tcmd == 0x20007461u) {  // TIOCSCTTY: the caller's controlling terminal now
+          const uint64_t k = key(tfd);
+          proc::set_ctty(k);
+          proc::set_tty_pgrp(k, proc::pgid_of(0));
+        }
+        if (!e && tcmd == 0x20007471u) proc::set_ctty(0);  // TIOCNOTTY
         return e ? Sys::fail(d::err(e)) : Sys::ok();
       }
       switch (static_cast<uint32_t>(a[1])) {

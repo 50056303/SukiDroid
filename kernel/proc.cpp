@@ -81,6 +81,7 @@ struct Proc {
   bool task_gone;                 // its task (port space) has been destroyed
   bool sandboxed;                 // a sandbox profile was applied to it (inherited); see set_sandboxed
   int32_t pgid, sid;              // process group and session (inherited; 0 is kProcessGroup)
+  uint64_t ctty;                  // controlling terminal, a tty.cpp key (inherited; 0: none)
   std::atomic<uint32_t> pending;  // guest signals posted to it (bit sig - 1), not yet taken
   char container[512];            // sandbox data container path, if containerized
 };
@@ -606,6 +607,7 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
     p.sandboxed = self().sandboxed || spawn_sandbox;
     p.pgid = self().pgid;
     p.sid = self().sid;
+    p.ctty = flags & 0x400 ? 0 : self().ctty;
     if (flags & 0x400) p.pgid = p.sid = pid;                  // POSIX_SPAWN_SETSID
     else if (flags & 0x2) p.pgid = spawn_pgroup ? spawn_pgroup : pid;  // POSIX_SPAWN_SETPGROUP
     if (spawn_container[0]) snprintf(p.container, sizeof p.container, "%s", spawn_container);
@@ -742,6 +744,7 @@ trap::Sys fork() {
     p.sandboxed = self().sandboxed;
     p.pgid = self().pgid;
     p.sid = self().sid;
+    p.ctty = self().ctty;
     memcpy(p.container, self().container, sizeof p.container);
     p.task = slot;
     snprintf(p.path, sizeof p.path, "%s", self().path);
@@ -931,7 +934,18 @@ int set_pgid(int32_t pid, int32_t pgid) {
 int32_t new_session() {
   shm::Hold h(g->lock);
   self().pgid = self().sid = self().pid;
+  self().ctty = 0;
   return self().pid;
+}
+
+uint64_t ctty() {
+  shm::Hold h(g->lock);
+  return self().ctty;
+}
+
+void set_ctty(uint64_t tty) {
+  shm::Hold h(g->lock);
+  self().ctty = tty;
 }
 
 void set_tty_pgrp(uint64_t tty, int32_t pgrp) {

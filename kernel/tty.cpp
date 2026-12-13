@@ -13,6 +13,10 @@
 #include <cstdio>
 #include <cstring>
 
+#ifndef TIOCGDEV
+#define TIOCGDEV _IOR('T', 0x32, unsigned int)
+#endif
+
 namespace idroid::tty {
 namespace {
 
@@ -207,9 +211,16 @@ uint64_t key(int fd) {
   if (::ioctl(fd, TIOCGPTN, &n) == 0) return kPty | n;  // a master: its slave's number
   struct stat st;
   if (fstat(fd, &st) != 0) return 0;
-  const unsigned maj = major(st.st_rdev), min = minor(st.st_rdev);
+  dev_t dev = st.st_rdev;
+  if (major(dev) == 5 && minor(dev) == 0) {  // /dev/tty: the caller's controlling terminal
+    // (dash keeps one open for its jobs; keyed as itself, every shell's was the same)
+    unsigned real;
+    if (::ioctl(fd, TIOCGDEV, &real) != 0) return kControlling;
+    dev = makedev(major(real), minor(real));
+  }
+  const unsigned maj = major(dev), min = minor(dev);
   if (maj >= 136 && maj <= 143) return kPty | ((maj - 136) * 256 + min);  // a slave, /dev/pts/N
-  return st.st_rdev;
+  return dev;
 }
 
 }  // namespace idroid::tty
