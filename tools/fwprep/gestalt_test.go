@@ -82,7 +82,8 @@ func TestGestaltMatchesApp(t *testing.T) {
 	}
 }
 
-// An iPad's resource gets the plain name, unless one is there; the Data volume is left.
+// An iPad's resource gets the plain and ~iphone names, unless a plain one is there; the Data
+// volume is left.
 func TestLinkPadResources(t *testing.T) {
 	root := t.TempDir()
 	mk := func(rel string) {
@@ -96,8 +97,15 @@ func TestLinkPadResources(t *testing.T) {
 	mk("System/Library/Foo/Both.png")
 	mk("private/var/mobile/Thing~ipad.plist")
 	n, err := linkPadResources(root)
-	if err != nil || n != 2 {
+	if err != nil || n != 4 {
 		t.Fatalf("%d linked, %v", n, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(root, "Library/Wallpaper/Collections/Collections~iphone.plist")); err != nil ||
+		string(b) != "Library/Wallpaper/Collections/Collections~ipad.plist" {
+		t.Errorf("Collections~iphone.plist: %q %v", b, err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "System/Library/Foo/Both~iphone.png")); err == nil {
+		t.Error("an ~iphone name made where the plain one is every idiom's")
 	}
 	if b, err := os.ReadFile(filepath.Join(root, "Library/Wallpaper/Collections/Collections.plist")); err != nil ||
 		string(b) != "Library/Wallpaper/Collections/Collections~ipad.plist" {

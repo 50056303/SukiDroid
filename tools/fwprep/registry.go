@@ -849,6 +849,19 @@ func registryCmd(args []string) error {
 		if err != nil {
 			return err
 		}
+		// GiOS's iPad resources, linked again once a newer fwprep makes its registry: what an
+		// older one linked is kept, and what it did not is linked now (gestalt.go).
+		if made {
+			if dt, _, terr := readDeviceTree(filepath.Join(*root, registryDir, registryTree)); terr == nil && giosTree(dt) {
+				n, err := linkPadResources(*root)
+				if err != nil {
+					return err
+				}
+				if n > 0 {
+					fmt.Printf("registry: %d iPad resources linked\n", n)
+				}
+			}
+		}
 		removed, err := refreshDataCaches(*root, made)
 		for _, name := range removed {
 			fmt.Printf("registry: %s removed\n", name)

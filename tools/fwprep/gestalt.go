@@ -225,9 +225,11 @@ func gestaltCmd(args []string) error {
 // linkPadResources makes GiOS's iPad resources an iPhone's too. Bundles and files named for
 // one idiom carry its modifier ("Collections~ipad.plist", "Lake~ipad.wallpaperCollection"); an
 // iPhone looks for the "~iphone" name, then the plain one. The iPad's firmware has many only
-// for the iPad: each such name gets a link of the plain name to it, where there is none of
-// that name (WallpaperKit, finding no Collections.plist, threw at every PosterBoard start).
-// Under root's System volume only: the Data volume (private) is the user's.
+// for the iPad: each such name gets links of the plain name and the "~iphone" one to it, where
+// there is no plain one (WallpaperKit, finding no Collections.plist, threw at every PosterBoard
+// start; and it reads the default wallpaper from DefaultWallpapers~iphone.plist alone, without
+// which it drew a black one). Under root's System volume only: the Data volume (private) is
+// the user's.
 func linkPadResources(root string) (int, error) {
 	n := 0
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -247,14 +249,20 @@ func linkPadResources(root string) (int, error) {
 		if plain == "" || strings.HasPrefix(plain, ".") {
 			return nil
 		}
-		target := filepath.Join(filepath.Dir(path), plain)
-		if _, err := os.Lstat(target); err == nil {
-			return nil
+		dir := filepath.Dir(path)
+		if _, err := os.Lstat(filepath.Join(dir, plain)); err == nil {
+			return nil // a resource of every idiom, which an iPhone takes
 		}
-		if err := os.Symlink(name, target); err != nil {
-			return fmt.Errorf("%s: %w", target, err)
+		for _, link := range []string{plain, name[:i] + "~iphone" + name[i+len("~ipad"):]} {
+			target := filepath.Join(dir, link)
+			if _, err := os.Lstat(target); err == nil {
+				continue
+			}
+			if err := os.Symlink(name, target); err != nil {
+				return fmt.Errorf("%s: %w", target, err)
+			}
+			n++
 		}
-		n++
 		return nil // a bundle's insides are walked too: its own ~ipad resources
 	})
 	return n, err
