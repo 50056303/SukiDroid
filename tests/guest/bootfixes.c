@@ -870,12 +870,15 @@ int main(int argc, char** argv) {
     alarm(0);
     int st = 0;
     pid_t w = waitpid(pid, &st, 0);
+    sigset_t left;
+    sigpending(&left);  // nothing but what was posted: no SIGHUP from the waker's counting
+    int none_left = sigismember(&left, SIGHUP) == 0 && sigismember(&left, SIGCHLD) == 0;
     sigprocmask(SIG_SETMASK, &before, NULL);
     signal(SIGCHLD, SIG_DFL);
     int ok = set_ok && mask_ok && g_chld == SIGCHLD && r == -1 && e == EINTR && w == pid && WIFEXITED(st) &&
-             WEXITSTATUS(st) == 3;
-    printf("SIGCHLD: sigaction %d mask %d handler %d sigsuspend %d (%d) child %d status %#x -> %s\n", set_ok, mask_ok,
-           (int)g_chld, r, e, (int)w, st, ok ? "ok" : "FAIL");
+             WEXITSTATUS(st) == 3 && none_left;
+    printf("SIGCHLD: sigaction %d mask %d handler %d sigsuspend %d (%d) child %d status %#x none left %d -> %s\n",
+           set_ok, mask_ok, (int)g_chld, r, e, (int)w, st, none_left, ok ? "ok" : "FAIL");
     bad += !ok;
   }
 

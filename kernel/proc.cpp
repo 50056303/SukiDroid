@@ -891,7 +891,9 @@ void post_signal(int32_t pid, int sig) {
     p->pending.fetch_or(1u << (sig - 1), std::memory_order_acq_rel);
     word = &p->pending;
   }
-  shm::wake_all(word);
+  // The bit set is the change a waiter sees: shm::wake_all would also add 1 to the word, a
+  // SIGHUP no one sent (zsh took it so and hung up its jobs).
+  shm::futex_wake_all(word);
 }
 
 uint32_t pending_signals() { return g ? self().pending.load(std::memory_order_acquire) : 0; }
