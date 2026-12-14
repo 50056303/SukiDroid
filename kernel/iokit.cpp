@@ -1205,6 +1205,22 @@ void frames_note(uint64_t taken_ms, uint64_t queued_ms) {
   since = now, shown = queued = waited = longest = 0;
 }
 
+// Without --log frames too: every ten seconds while swaps come, how many were shown and the
+// most of any second of them, against the panel's rate (--refresh): what a phone's log says
+// of how smoothly it moved.
+void frames_tally() {
+  static uint64_t since = 0, second = 0, shown = 0, in_second = 0, most = 0;
+  const uint64_t now = frames_now_ms();
+  if (!since || now - since > 20000) since = second = now, shown = in_second = most = 0;  // after a pause
+  if (now - second >= 1000) second = now, in_second = 0;
+  ++shown;
+  if (++in_second > most) most = in_second;
+  if (now - since < 10000) return;
+  logf("ikernel: display: %llu frames in %llu ms, at most %llu in a second; the panel refreshes at %d Hz",
+       (unsigned long long)shown, (unsigned long long)(now - since), (unsigned long long)most, hostlink::g_refresh_hz);
+  since = second = now, shown = in_second = most = 0;
+}
+
 void* show_swaps(void*) {
   std::vector<SwapEvent> shown;  // the signals of the swap on the glass
   bool settle = false;
@@ -1241,6 +1257,7 @@ void* show_swaps(void*) {
     bool copied = false;
     if (swap.surface) present(swap.id, swap.surface, true, &copied);
     if (log_on(Log::kFrames)) frames_note(taken_ms, swap.queued_ms);
+    if (swap.surface) frames_tally();
     // The surfaces of the swap before are off the glass.
     for (const SwapEvent& e : shown) gpu::event_signal(e.name, e.value);
     shown = std::move(swap.signals);
@@ -1285,6 +1302,7 @@ void swap_end(Swap swap) {
       const uint64_t queued_ms = frames_now_ms();
       if (swap.surface) present(swap.id, swap.surface);
       if (log_on(Log::kFrames)) frames_note(queued_ms, queued_ms);  // a picture the CPU drew
+      if (swap.surface) frames_tally();
       return;
     }
     g_swaps.clear();
