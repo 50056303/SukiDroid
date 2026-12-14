@@ -16,7 +16,7 @@ import (
 // Bump whenever launchdDisabledLabels, launchdDisabledAppExtensions, buildEnabledLabels or
 // launchdCoreKeepLabels changes so existing roots automatically re-prune from
 // launchd.plist.orig on the next `fwprep data`.
-const launchdPruneVersion = "p1-2-v9\n"
+const launchdPruneVersion = "p1-2-v10\n"
 
 // Daemons disabled in /private/var/db/com.apple.xpc.launchd/disabled.plist and removed
 // from /System/Library/xpc/launchd.plist. Covers hardware drivers absent on Android,
@@ -298,8 +298,14 @@ var launchdReenabledLabels = []string{
 //	CHSIntentReference from LaunchCalculatorOpenIntent: nilError" - and CalculatorWidget,
 //	BarcodeScannerWidgetExtension and LauncherControlExtension trap round after round, as on
 //	27.2.1 without chronod (launchdEagerLabels): the boot stays on the Apple logo.
+//
+//	com.apple.duetexpertd, on GiOS's iPadOS 17.6.1 (21G101): Proactive's daemon. PosterBoard
+//	asks its com.apple.proactive.FaceSuggestions.xpc for the wallpaper gallery's layout
+//	(ATXFaceSuggestionClient); with the daemon gone "Gallery configuration is nil", and
+//	the lock screen's Add New Wallpaper opened blank.
 var buildEnabledLabels = map[string]map[string]bool{
 	"23A5260n": {"com.apple.siriactionsd": true},
+	"21G101":   {"com.apple.duetexpertd": true},
 }
 
 // rootBuild is the root's ProductBuildVersion, or "" where it has none to read.
