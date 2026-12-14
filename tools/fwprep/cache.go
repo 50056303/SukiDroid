@@ -496,11 +496,20 @@ var gios17CodePatches = []codePatch{
 	// Invalid during init"), and stays off. It cannot, as on an iPad: the backlight's own path,
 	// which turns it on. Kept with a GPU as well.
 	{0x2074D3554, []uint32{0x9402BBC3}, []uint32{0xD2800000}},
+	// duetexpertd (AppPredictionInternal) ensures a MobileAsset data vault for its
+	// DuetExpertCenterAsset as it starts, twice, and crashes where the second fails ("Failed
+	// to initialize datavault for DuetExpertCenterAsset"): mobileassetd is not run here
+	// ("Cannot confirm that data vault exists"), so duetexpertd, which PosterBoard asks for
+	// the wallpaper gallery (Add New Wallpaper), ended at every start, 16 times a boot. A
+	// second failure goes on as a success does (the branch to the crash is a NOP); the daemon
+	// keeps its data in memory as it does where the volume is short of space. Kept with a GPU
+	// as well.
+	{0x1CDF6F96C, []uint32{0xB5000434}, []uint32{0xD503201F}},
 }
 
 // The patches a GPU keeps (by address): their words are not in restoreFile, which ikernel puts
 // back where the GPU's host draws.
-var keptWithGPU = map[uint64]bool{0x189948900: true, 0x2074D3388: true, 0x2074D3554: true}
+var keptWithGPU = map[uint64]bool{0x189948900: true, 0x2074D3388: true, 0x2074D3554: true, 0x1CDF6F96C: true}
 
 // The patches of the caches that have their own, by the UUID in the main file's header;
 // every other cache gets codePatches, which fail on a cache they were not made for.
@@ -918,7 +927,7 @@ func refreshRestoreFiles(root string) error {
 
 // GiOS's root prepared by an older fwprep gets the code patches of its list added since, before
 // a boot (`fwprep job`), as a watch's does: once for each version of the list.
-const giosCachePatchVersion = "3\n" // 1: the window server's failed pipeline is nil; 2: no always-on display; 3: no display states
+const giosCachePatchVersion = "4\n" // 1: the window server's failed pipeline is nil; 2: no always-on display; 3: no display states; 4: duetexpertd's data vault
 
 func refreshGiosCachePatches(root string) error {
 	dir := filepath.Join(root, "private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld")
