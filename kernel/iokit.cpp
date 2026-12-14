@@ -1282,7 +1282,9 @@ void swap_end(Swap swap) {
     // No thread of this process shows swaps (yet, or it was a fork's parent's).
     if (swap.waits.empty() && swap.signals.empty()) {
       hold.unlock();
+      const uint64_t queued_ms = frames_now_ms();
       if (swap.surface) present(swap.id, swap.surface);
+      if (log_on(Log::kFrames)) frames_note(queued_ms, queued_ms);  // a picture the CPU drew
       return;
     }
     g_swaps.clear();
