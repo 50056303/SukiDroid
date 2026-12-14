@@ -1243,6 +1243,13 @@ void* show_swaps(void*) {
       }
       swap = std::move(g_swaps.front());
       g_swaps.pop_front();
+      // A swap with no events that others stand behind is not shown: the compositor that
+      // names none does not wait for the display, so the screen catches up with it instead.
+      while (swap.waits.empty() && swap.signals.empty() && !swap.blank && !g_swaps.empty() &&
+             !g_swaps.front().blank) {
+        swap = std::move(g_swaps.front());
+        g_swaps.pop_front();
+      }
     }
     if (swap.blank) {
       // The GPU's host shows the surface no longer, so the compositor may let go of it.
@@ -1296,13 +1303,15 @@ uint64_t swap_event_name(uint32_t port) {
 void swap_end(Swap swap) {
   std::unique_lock<std::mutex> hold(g_swaps_lock);
   if (g_swaps_pid != getpid()) {
-    // No thread of this process shows swaps (yet, or it was a fork's parent's).
-    if (swap.waits.empty() && swap.signals.empty()) {
-      // A swap that names no events is shown at once. Where the GPU drew its surface it is
-      // still the GPU's picture that goes to the screen (the host draws it in the order of
-      // the GPU's work, so after the frame's own): iOS 17's compositor names none, and waits
-      // for its frame's GPU work itself. Read back by the CPU and sent through the panel
-      // link instead, a frame took long enough to hold it under 30 a second.
+    // No thread of this process shows swaps (yet, or it was a fork's parent's). Without a
+    // GPU, a swap that names no events is shown at once: its surface is the CPU's picture.
+    // With one, it goes to the thread as one with events does, the GPU's picture to the
+    // host's display (which draws it in the order of the GPU's work, so after the frame's
+    // own), and SwapEnd returns at once: iOS 17's compositor names no events, and waits for
+    // each frame's GPU work itself. Read back by the CPU and sent through the panel link,
+    // its frames came under 30 a second; shown by the host from SwapEnd's own call, which
+    // waits for the host's copy, at most 60.
+    if (swap.waits.empty() && swap.signals.empty() && !gpu::present()) {
       hold.unlock();
       const uint64_t queued_ms = frames_now_ms();
       if (swap.surface) present(swap.id, swap.surface, true);
