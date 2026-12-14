@@ -1478,9 +1478,8 @@ struct HidDigitizerEventData {  // IOHIDDigitizerEventData, 160 bytes
 static_assert(sizeof(HidDigitizerEventData) == 160);
 
 // iOS 17's (GiOS's) IOKit keeps a digitizer event's values as 16.16 fixed point, in 104 bytes
-// (IOHIDEventCreateDigitizerEvent stores them so, and its event types' sizes say 0x68): the
-// doubles of the later layout above were read there as other numbers, and no touch reached the
-// screen. The fields are the same, in the same order.
+// (IOHIDEventCreateDigitizerEvent stores them so, and its event types' sizes say 0x68), where
+// the later systems keep doubles in 160. The fields are the same, in the same order.
 struct HidDigitizerEventData17 {  // IOHIDDigitizerEventData of iOS 17, 104 bytes
   uint32_t size, type, options;
   uint8_t depth, reserved[3];
@@ -1493,10 +1492,15 @@ struct HidDigitizerEventData17 {  // IOHIDDigitizerEventData of iOS 17, 104 byte
 };
 static_assert(sizeof(HidDigitizerEventData17) == 104);
 
-// Whether the root's system is iOS 17 or older, whose digitizer events are the fixed-point ones.
-bool fixed_point_digitizer() {
-  static const bool fixed = atoi(identity::get().os_version) > 0 && atoi(identity::get().os_version) <= 17;
-  return fixed;
+// Whether the root's system is iOS 17 or older (GiOS's). Its event system reads a queue entry
+// as one header with its events after it, each as long as its size says, a child after its
+// parent (IOHIDEventCreateWithBytes); the later systems give each event of an entry a header of
+// its own. Sent the later way, an entry was read as its first event alone: a touch's hand
+// without its fingers, which backboardd counted and nothing took. And its digitizer events are
+// the fixed-point ones.
+bool ios17_hid() {
+  static const bool old = atoi(identity::get().os_version) > 0 && atoi(identity::get().os_version) <= 17;
+  return old;
 }
 
 HidDigitizerEventData17 fixed_point(const HidDigitizerEventData& e) {
@@ -1613,17 +1617,15 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
   q[0].h = head;
   q[0].e = hand;
   for (uint32_t k = 0; k < n; ++k) q[k].h.event_count = n;
-  if (fixed_point_digitizer()) {
-    struct Element17 {
+  if (ios17_hid()) {
+    struct {
       HidEventHeader h;
-      HidDigitizerEventData17 e;
-    } __attribute__((packed));
-    Element17 r[6] = {};
-    for (uint32_t k = 0; k < n; ++k) {
-      r[k].h = q[k].h;
-      r[k].e = fixed_point(q[k].e);
-    }
-    hid_enqueue(d, r, n * static_cast<uint32_t>(sizeof(Element17)));
+      HidDigitizerEventData17 e[6];
+    } __attribute__((packed)) r{};
+    r.h = head;
+    r.h.event_count = n;
+    for (uint32_t k = 0; k < n; ++k) r.e[k] = fixed_point(q[k].e);
+    hid_enqueue(d, &r, static_cast<uint32_t>(sizeof r.h + n * sizeof r.e[0]));
     return;
   }
   hid_enqueue(d, q, n * static_cast<uint32_t>(sizeof(Element)));
@@ -1715,7 +1717,8 @@ static_assert(sizeof(HidOrientationEventData) == 36);
 // Which way up the phone is held, as UIDeviceOrientation numbers it (1 portrait .. 6 face
 // down): locationd takes usage 100 + it. The AOP's time of the sample comes in a child, a
 // vendor-defined event (Apple's page 0xFF15, usage 2, a u64): locationd skips an orientation
-// whose time is not after the last one's. Each event of a queue entry has its own header.
+// whose time is not after the last one's. Each event of a queue entry has its own header,
+// but on iOS 17, whose entry has the one (ios17_hid).
 void orientation_from_host(HidService& d, uint32_t orientation, uint64_t time_ns) {
   if (orientation < 1 || orientation > 6) return;
   struct {
@@ -1744,6 +1747,15 @@ void orientation_from_host(HidService& d, uint32_t orientation, uint64_t time_ns
   q.usage = 2;
   q.length = sizeof q.time;
   q.time = q.h.timestamp;
+  if (ios17_hid()) {
+    // The child's own header taken out: the vendor event follows the orientation's.
+    uint8_t entry[sizeof q];
+    const size_t head = offsetof(decltype(q), child_h), child = offsetof(decltype(q), size);
+    memcpy(entry, &q, head);
+    memcpy(entry + head, reinterpret_cast<const uint8_t*>(&q) + child, sizeof q - child);
+    hid_enqueue(d, entry, static_cast<uint32_t>(head + sizeof q - child));
+    return;
+  }
   hid_enqueue(d, &q, sizeof q);
 }
 
