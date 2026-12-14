@@ -331,6 +331,11 @@ final class Gpu {
         // stays. With no GPU it gives the wallpaper up at once, and the boot goes on.
         if (Device.current(c) == Device.PHONE_26)
             Collections.addAll(o, "--gpu-not", "MercuryPosterExtension");
+        // GiOS's (iOS 17's) window server copies in place with a raster order group
+        // (inplace_copy_lph), which the translator refuses where Vulkan has no fragment shader
+        // interlock (Adreno's): backboardd aborted on it at every start. Its other copy serves.
+        if (Device.current(c) == Device.GIOS)
+            Collections.addAll(o, "--guest-env", "CA_DISABLE_INPLACE_SHADERS=1");
         Collections.addAll(o, "--guest-env", "CA_DISABLE_PRECOMPILED_PIPELINES=1",
                 "--guest-env", "CA_DISABLE_COMPRESSED_CG_IMAGES=1",
                 "--guest-env", "RB_DISABLE_GPU=1",
