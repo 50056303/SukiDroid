@@ -1298,9 +1298,14 @@ void swap_end(Swap swap) {
   if (g_swaps_pid != getpid()) {
     // No thread of this process shows swaps (yet, or it was a fork's parent's).
     if (swap.waits.empty() && swap.signals.empty()) {
+      // A swap that names no events is shown at once. Where the GPU drew its surface it is
+      // still the GPU's picture that goes to the screen (the host draws it in the order of
+      // the GPU's work, so after the frame's own): iOS 17's compositor names none, and waits
+      // for its frame's GPU work itself. Read back by the CPU and sent through the panel
+      // link instead, a frame took long enough to hold it under 30 a second.
       hold.unlock();
       const uint64_t queued_ms = frames_now_ms();
-      if (swap.surface) present(swap.id, swap.surface);
+      if (swap.surface) present(swap.id, swap.surface, true);
       if (log_on(Log::kFrames)) frames_note(queued_ms, queued_ms);  // a picture the CPU drew
       if (swap.surface) frames_tally();
       return;
@@ -1310,7 +1315,7 @@ void swap_end(Swap swap) {
     if (create_host_thread(&thread, nullptr, show_swaps, nullptr) != 0) {
       logf("ikernel: no thread for the display's swaps (errno %d)", errno);
       hold.unlock();
-      if (swap.surface) present(swap.id, swap.surface);
+      if (swap.surface) present(swap.id, swap.surface, true);
       return;
     }
     pthread_detach(thread);
