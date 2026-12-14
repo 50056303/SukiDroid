@@ -15,6 +15,7 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <mutex>
@@ -1476,6 +1477,60 @@ struct HidDigitizerEventData {  // IOHIDDigitizerEventData, 160 bytes
 };
 static_assert(sizeof(HidDigitizerEventData) == 160);
 
+// iOS 17's (GiOS's) IOKit keeps a digitizer event's values as 16.16 fixed point, in 104 bytes
+// (IOHIDEventCreateDigitizerEvent stores them so, and its event types' sizes say 0x68): the
+// doubles of the later layout above were read there as other numbers, and no touch reached the
+// screen. The fields are the same, in the same order.
+struct HidDigitizerEventData17 {  // IOHIDDigitizerEventData of iOS 17, 104 bytes
+  uint32_t size, type, options;
+  uint8_t depth, reserved[3];
+  int32_t x, y, z;
+  uint32_t transducer_index, transducer_type, identity, event_mask, child_event_mask, button_mask;
+  int32_t tip_pressure, barrel_pressure, twist;
+  uint32_t orientation_type;
+  int32_t quality, density, irregularity, major_radius, minor_radius, accuracy;
+  uint32_t generation, will_update_mask, did_update_mask;
+};
+static_assert(sizeof(HidDigitizerEventData17) == 104);
+
+// Whether the root's system is iOS 17 or older, whose digitizer events are the fixed-point ones.
+bool fixed_point_digitizer() {
+  static const bool fixed = atoi(identity::get().os_version) > 0 && atoi(identity::get().os_version) <= 17;
+  return fixed;
+}
+
+HidDigitizerEventData17 fixed_point(const HidDigitizerEventData& e) {
+  auto fixed = [](double v) { return static_cast<int32_t>(v * 65536.0); };
+  HidDigitizerEventData17 f{};
+  f.size = sizeof f;
+  f.type = e.type;
+  f.options = e.options;
+  f.depth = e.depth;
+  f.x = fixed(e.x);
+  f.y = fixed(e.y);
+  f.z = fixed(e.z);
+  f.transducer_index = e.transducer_index;
+  f.transducer_type = e.transducer_type;
+  f.identity = e.identity;
+  f.event_mask = e.event_mask;
+  f.child_event_mask = e.child_event_mask;
+  f.button_mask = e.button_mask;
+  f.tip_pressure = fixed(e.tip_pressure);
+  f.barrel_pressure = fixed(e.barrel_pressure);
+  f.twist = fixed(e.twist);
+  f.orientation_type = e.orientation_type;
+  f.quality = fixed(e.quality);
+  f.density = fixed(e.density);
+  f.irregularity = fixed(e.irregularity);
+  f.major_radius = fixed(e.major_radius);
+  f.minor_radius = fixed(e.minor_radius);
+  f.accuracy = fixed(e.accuracy);
+  f.generation = e.generation;
+  f.will_update_mask = e.will_update_mask;
+  f.did_update_mask = e.did_update_mask;
+  return f;
+}
+
 struct HidKeyboardEventData {  // IOHIDKeyboardEventData, 32 bytes
   uint32_t size, type, options;
   uint8_t depth, reserved[3];
@@ -1558,6 +1613,19 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
   q[0].h = head;
   q[0].e = hand;
   for (uint32_t k = 0; k < n; ++k) q[k].h.event_count = n;
+  if (fixed_point_digitizer()) {
+    struct Element17 {
+      HidEventHeader h;
+      HidDigitizerEventData17 e;
+    } __attribute__((packed));
+    Element17 r[6] = {};
+    for (uint32_t k = 0; k < n; ++k) {
+      r[k].h = q[k].h;
+      r[k].e = fixed_point(q[k].e);
+    }
+    hid_enqueue(d, r, n * static_cast<uint32_t>(sizeof(Element17)));
+    return;
+  }
   hid_enqueue(d, q, n * static_cast<uint32_t>(sizeof(Element)));
 }
 
