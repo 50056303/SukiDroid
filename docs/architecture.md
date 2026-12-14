@@ -169,7 +169,12 @@ QuartzCore's two patches for ikernel to put back (a root prepared before gets th
 it asks the device whether it has raster order groups, which the iOS 17 bundle says it has not,
 and it makes an in-place copy with one as it starts (`inplace_copy_lph`), which metal2vulkan
 refuses without a fragment shader interlock; a third patch of its cache, which a GPU keeps
-(`keptWithGPU`), makes a pipeline that fails twice nil instead of aborting backboardd.
+(`keptWithGPU`), makes a pipeline that fails twice nil instead of aborting backboardd. A fourth,
+kept too, has the backlight take the device for one without an always-on display (an iPhone 14
+Pro's product-id says it has one, and the display modes it then asks CoreBrightness for are not
+here: the backlight stayed off, and every touch was ignored). iOS 17's HID event queue differs
+as well: one header for all the events of an entry, and digitizer values as 16.16 fixed point
+in 104 bytes, which ikernel writes for a root of iOS 17 or older (`ios17_hid`).
 
 ## Hardware rendering
 

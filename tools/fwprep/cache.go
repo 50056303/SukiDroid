@@ -482,11 +482,19 @@ var gios17CodePatches = []codePatch{
 	// it is not made (the function's own way out, which its callers keep a pipeline of): that
 	// copy is not drawn. Kept where the GPU's host draws (keptWithGPU): it is for that.
 	{0x189948900, []uint32{0x910103E0}, []uint32{branch(0x189948900, 0x189948834)}},
+	// BacklightServicesHost (SpringBoard's backlight) asks MobileGestalt whether the device
+	// has an always-on display (MGGetBoolAnswer, key j8/Omm6s1lsmTDFsXjsBfA), which an iPhone
+	// 14 Pro's product-id says it has: it then drove the display through CoreBrightness's
+	// display modes, which this panel has none of ("could not transitionToDisplayMode:Invalid
+	// during init"), left the backlight at 0, and backboardd ignored every touch as made with
+	// the backlight off. The answer is no, as an iPad's: the backlight is turned on as there.
+	// Kept with a GPU as well.
+	{0x2074D3388, []uint32{0x95474EB2}, []uint32{0xD2800000}},
 }
 
 // The patches a GPU keeps (by address): their words are not in restoreFile, which ikernel puts
 // back where the GPU's host draws.
-var keptWithGPU = map[uint64]bool{0x189948900: true}
+var keptWithGPU = map[uint64]bool{0x189948900: true, 0x2074D3388: true}
 
 // The patches of the caches that have their own, by the UUID in the main file's header;
 // every other cache gets codePatches, which fail on a cache they were not made for.
@@ -904,7 +912,7 @@ func refreshRestoreFiles(root string) error {
 
 // GiOS's root prepared by an older fwprep gets the code patches of its list added since, before
 // a boot (`fwprep job`), as a watch's does: once for each version of the list.
-const giosCachePatchVersion = "1\n" // 1: the window server's failed pipeline is nil
+const giosCachePatchVersion = "2\n" // 1: the window server's failed pipeline is nil; 2: no always-on display
 
 func refreshGiosCachePatches(root string) error {
 	dir := filepath.Join(root, "private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld")
