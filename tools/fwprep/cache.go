@@ -490,11 +490,17 @@ var gios17CodePatches = []codePatch{
 	// the backlight off. The answer is no, as an iPad's: the backlight is turned on as there.
 	// Kept with a GPU as well.
 	{0x2074D3388, []uint32{0x95474EB2}, []uint32{0xD2800000}},
+	// And whether CoreBrightness can set the display's states (-[CBDisplayStateClient
+	// supported]), which it says it can for that iPhone: the backlight then begins with a
+	// transition to the display mode it has, which is none ("could not transitionToDisplayMode:
+	// Invalid during init"), and stays off. It cannot, as on an iPad: the backlight's own path,
+	// which turns it on. Kept with a GPU as well.
+	{0x2074D3554, []uint32{0x9402BBC3}, []uint32{0xD2800000}},
 }
 
 // The patches a GPU keeps (by address): their words are not in restoreFile, which ikernel puts
 // back where the GPU's host draws.
-var keptWithGPU = map[uint64]bool{0x189948900: true, 0x2074D3388: true}
+var keptWithGPU = map[uint64]bool{0x189948900: true, 0x2074D3388: true, 0x2074D3554: true}
 
 // The patches of the caches that have their own, by the UUID in the main file's header;
 // every other cache gets codePatches, which fail on a cache they were not made for.
@@ -912,7 +918,7 @@ func refreshRestoreFiles(root string) error {
 
 // GiOS's root prepared by an older fwprep gets the code patches of its list added since, before
 // a boot (`fwprep job`), as a watch's does: once for each version of the list.
-const giosCachePatchVersion = "2\n" // 1: the window server's failed pipeline is nil; 2: no always-on display
+const giosCachePatchVersion = "3\n" // 1: the window server's failed pipeline is nil; 2: no always-on display; 3: no display states
 
 func refreshGiosCachePatches(root string) error {
 	dir := filepath.Join(root, "private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld")
