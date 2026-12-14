@@ -1162,6 +1162,7 @@ struct Swap {
   std::vector<SwapEvent> waits, signals;
   uint64_t queued_ms = 0;  // when SwapEnd gave it (--log frames)
   bool blank = false;      // no swap: the panel is turned off, and shows no surface
+  bool paced = false;      // one with no events, counted in g_swaps_unshown
 };
 // How long a swap waits for its picture before it is shown as it is.
 constexpr uint32_t kSwapWaitMs = 1000;
@@ -1169,6 +1170,14 @@ constexpr uint32_t kSwapWaitMs = 1000;
 std::mutex g_swaps_lock;
 std::condition_variable g_swaps_changed;
 std::deque<Swap> g_swaps;
+// The swaps with no events given and not yet shown (or passed over), and their change. With no
+// events to say when a surface is off the glass, the compositor draws its next frame but one
+// into the surface it gave last: SwapEnd waits for the swap before to be shown first, or the
+// GPU's host could copy a surface the compositor was drawing into again (the screen flickered).
+uint32_t g_swaps_unshown = 0;
+std::condition_variable g_swaps_shown;
+// How long SwapEnd waits for the swap before its own to be shown.
+constexpr uint32_t kSwapPaceMs = 100;
 int g_swaps_pid = 0;  // the process whose thread shows them
 
 uint64_t frames_now_ms() {
@@ -1243,10 +1252,10 @@ void* show_swaps(void*) {
       }
       swap = std::move(g_swaps.front());
       g_swaps.pop_front();
-      // A swap with no events that others stand behind is not shown: the compositor that
-      // names none does not wait for the display, so the screen catches up with it instead.
-      while (swap.waits.empty() && swap.signals.empty() && !swap.blank && !g_swaps.empty() &&
-             !g_swaps.front().blank) {
+      // A swap with no events that others stand behind (SwapEnd's wait for it ran out) is
+      // passed over: the screen catches up with the compositor instead.
+      while (swap.paced && !g_swaps.empty() && !g_swaps.front().blank) {
+        if (g_swaps_unshown) --g_swaps_unshown;
         swap = std::move(g_swaps.front());
         g_swaps.pop_front();
       }
@@ -1265,6 +1274,11 @@ void* show_swaps(void*) {
     if (swap.surface) present(swap.id, swap.surface, true, &copied);
     if (log_on(Log::kFrames)) frames_note(taken_ms, swap.queued_ms);
     if (swap.surface) frames_tally();
+    if (swap.paced) {
+      std::lock_guard<std::mutex> hold(g_swaps_lock);
+      if (g_swaps_unshown) --g_swaps_unshown;
+      g_swaps_shown.notify_all();
+    }
     // The surfaces of the swap before are off the glass.
     for (const SwapEvent& e : shown) gpu::event_signal(e.name, e.value);
     shown = std::move(swap.signals);
@@ -1307,10 +1321,10 @@ void swap_end(Swap swap) {
     // GPU, a swap that names no events is shown at once: its surface is the CPU's picture.
     // With one, it goes to the thread as one with events does, the GPU's picture to the
     // host's display (which draws it in the order of the GPU's work, so after the frame's
-    // own), and SwapEnd returns at once: iOS 17's compositor names no events, and waits for
-    // each frame's GPU work itself. Read back by the CPU and sent through the panel link,
-    // its frames came under 30 a second; shown by the host from SwapEnd's own call, which
-    // waits for the host's copy, at most 60.
+    // own), and SwapEnd returns once the swap before it is shown (g_swaps_unshown): iOS 17's
+    // compositor names no events, and waits for each frame's GPU work itself. Read back by
+    // the CPU and sent through the panel link, its frames came under 30 a second; shown by
+    // the host from SwapEnd's own call, which waits for the host's copy, at most 60.
     if (swap.waits.empty() && swap.signals.empty() && !gpu::present()) {
       hold.unlock();
       const uint64_t queued_ms = frames_now_ms();
@@ -1330,6 +1344,11 @@ void swap_end(Swap swap) {
     pthread_detach(thread);
     g_swaps_pid = getpid();
   }
+  if (swap.waits.empty() && swap.signals.empty()) {
+    g_swaps_shown.wait_for(hold, std::chrono::milliseconds(kSwapPaceMs), [] { return g_swaps_unshown == 0; });
+    swap.paced = true;
+    ++g_swaps_unshown;
+  }
   swap.queued_ms = frames_now_ms();
   g_swaps.push_back(std::move(swap));
   g_swaps_changed.notify_all();
@@ -1341,7 +1360,9 @@ void reset_after_fork() {
   // Held, perhaps, by a thread that is not here; the swaps in it are the parent's to show.
   new (&g_swaps_lock) std::mutex();
   new (&g_swaps_changed) std::condition_variable();
+  new (&g_swaps_shown) std::condition_variable();
   g_swaps.clear();
+  g_swaps_unshown = 0;
   g_swaps_pid = 0;
 }
 

@@ -186,10 +186,12 @@ touch was ignored). iOS 17's HID event queue differs
 as well: one header for all the events of an entry, and digitizer values as 16.16 fixed point
 in 104 bytes, which ikernel writes for a root of iOS 17 or older (`ios17_hid`). And its
 compositor names no shared events in its swaps (it waits for each frame's GPU work itself), so
-with a GPU ikernel's thread of swaps shows those too, by the GPU's host, and SwapEnd returns at
-once (one that others stand behind is not shown): read back by the CPU and sent through the
-panel link, its frames came under 30 a second, and shown from SwapEnd's own call, which waits
-for the host's copy, at most 60.
+with a GPU ikernel's thread of swaps shows those too, by the GPU's host, and SwapEnd returns
+once the swap before its own is shown: with no event to say a surface is off the glass, the
+compositor draws its next frame but one into the surface it just gave, which the host must have
+copied by then (returning at once, the screen flickered). Read back by the CPU and sent through
+the panel link, its frames came under 30 a second, and shown from SwapEnd's own call, which
+waits for the host's copy, at most 60.
 
 ## Hardware rendering
 
