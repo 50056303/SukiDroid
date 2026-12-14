@@ -21,6 +21,11 @@ int main(void) {
            (unsigned long)device.maxThreadsPerThreadgroup.width,
            (unsigned long)device.maxThreadsPerThreadgroup.height,
            (unsigned long)device.maxThreadsPerThreadgroup.depth);
+    BOOL rog = [device respondsToSelector:@selector(supportsRasterOrderGroups)] &&
+               ((BOOL (*)(id, SEL))[device methodForSelector:@selector(supportsRasterOrderGroups)])(
+                   device, @selector(supportsRasterOrderGroups));
+    printf("metaldev: raster order groups %d (supportsRasterOrderGroups %d)\n",
+           device.rasterOrderGroupsSupported, rog);
     printf("metaldev: families apple7 %d, apple8 %d, common3 %d, metal3 %d\n",
            [device supportsFamily:MTLGPUFamilyApple7], [device supportsFamily:MTLGPUFamilyApple8],
            [device supportsFamily:MTLGPUFamilyCommon3], [device supportsFamily:MTLGPUFamilyMetal3]);
