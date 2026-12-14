@@ -4,11 +4,14 @@ package main
 
 import (
 	"encoding/binary"
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	apfs "github.com/blacktop/go-apfs"
@@ -136,25 +139,88 @@ func giosPhoneResources(root string) (int, error) {
 }
 
 // refreshGiosPhoneResources gives a GiOS root the iPhone resources it lacks before a boot
-// (`fwprep job`), where the network lets it: one that cannot be reached now is tried again at
-// the next boot, and the boot goes on.
+// (`fwprep job`), where the network lets it. The download (some 9 MB in some 50 requests, the
+// System volume's compressed blocks) is a process of its own (`fwprep phoneres`), which the job
+// waits for a while: on a phone's network it took longer than the 30 s the app gives the job,
+// which ended it, and the boot found no keyboard. Past phoneresWait the boot goes on and the
+// download with it, its log in fwprep-phoneres.log beside the root; the next boot has the
+// files. One that fails is tried again at the next boot.
 func refreshGiosPhoneResources(root string) {
-	missing := false
-	for _, f := range giosPhoneFiles {
-		if _, err := os.Stat(filepath.Join(root, f)); err != nil {
-			missing = true
-		}
-	}
-	if !missing {
+	if !giosPhoneMissing(root) {
 		return
 	}
 	dt, _, err := readDeviceTree(filepath.Join(root, registryDir, registryTree))
 	if err != nil || !giosTree(dt) {
 		return
 	}
-	if n, err := giosPhoneResources(root); err != nil {
+	self, err := os.Executable()
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "job: GiOS's iPhone resources: %v\n", err)
-	} else if n > 0 {
-		fmt.Printf("job: %d iPhone resources for GiOS\n", n)
+		return
 	}
+	logf, err := os.Create(filepath.Join(filepath.Dir(root), "fwprep-phoneres.log"))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "job: GiOS's iPhone resources: %v\n", err)
+		return
+	}
+	defer logf.Close()
+	cmd := exec.Command(self, "phoneres", "-root", root)
+	cmd.Stdout, cmd.Stderr = logf, logf
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // not ended with the job
+	if err := cmd.Start(); err != nil {
+		fmt.Fprintf(os.Stderr, "job: GiOS's iPhone resources: %v\n", err)
+		return
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "job: GiOS's iPhone resources: %v (fwprep-phoneres.log)\n", err)
+		} else if !giosPhoneMissing(root) {
+			fmt.Println("job: GiOS has its iPhone resources")
+		}
+	case <-time.After(phoneresWait):
+		fmt.Println("job: GiOS's iPhone resources are still downloading (fwprep-phoneres.log): for the next boot")
+		cmd.Process.Release()
+	}
+}
+
+// How long a boot waits for GiOS's iPhone resources.
+const phoneresWait = 20 * time.Second
+
+func giosPhoneMissing(root string) bool {
+	for _, f := range giosPhoneFiles {
+		if _, err := os.Stat(filepath.Join(root, f)); err != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// phoneresCmd is `fwprep phoneres -root DIR`: giosPhoneResources, one at a time for a root (a
+// second finds the first's lock and leaves it to it).
+func phoneresCmd(args []string) error {
+	fl := flag.NewFlagSet("phoneres", flag.ExitOnError)
+	root := fl.String("root", "", "the GiOS root")
+	fl.Parse(args)
+	if *root == "" {
+		usage()
+	}
+	lock, err := os.OpenFile(filepath.Join(*root, registryDir, "phoneres.lock"), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		fmt.Println("phoneres: another download is under way")
+		return nil
+	}
+	start := time.Now()
+	n, err := giosPhoneResources(*root)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("phoneres: %d iPhone resources for GiOS in %.1f s\n", n, time.Since(start).Seconds())
+	return nil
 }

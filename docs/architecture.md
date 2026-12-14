@@ -164,8 +164,11 @@ framebuffer of every pipe it counts, and the registry publishes the external one
 Some of an iPhone's files an iPad's firmware has not at all: UIKit builds its keyboard from
 `TextInputUI.framework/KBLayouts_iPhone.dat`, where the iPad has `KBLayouts_iPad.dat` alone,
 and no keyboard opened. fwprep reads such files (`giosPhoneFiles`) out of the System volume of
-the iPhone 14 Pro Max's IPSW of the same build on Apple's server, by ranges (a few MB), at
-install and, for a root without them, at the next `fwprep job` (`phoneres.go`).
+the iPhone 14 Pro Max's IPSW of the same build on Apple's server, by ranges (some 9 MB of the
+volume's compressed blocks), at install and, for a root without them, from `fwprep job` before
+a boot: as a process of its own (`fwprep phoneres`), which the job waits for 20 s and leaves to
+finish for the next boot (its log is `fwprep-phoneres.log`), since on a phone's network the
+download outlasted the 30 s the app gives the job, which ended it (`phoneres.go`).
 
 GiOS's root, firmware and logs are under `files/gios/`. It draws with the GPU's host as the
 phone does: its Metal bundle is the phone's linked once more with the two constants iOS 17's

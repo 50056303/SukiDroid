@@ -64,6 +64,8 @@ func main() {
 		err = jailbreakCmd(os.Args[2:])
 	case "featureflag":
 		err = featureFlagCmd(os.Args[2:])
+	case "phoneres":
+		err = phoneresCmd(os.Args[2:])
 	default:
 		usage()
 	}
@@ -86,6 +88,7 @@ func usage() {
        fwprep gestalt -root DIR [-model MODEL] | -list
        fwprep data -root DIR -ikernel PATH [-lockscreen]
        fwprep job -root DIR
+       fwprep phoneres -root DIR
        fwprep jailbreak -root DIR -bootstrap FILE.tar.zst [-password FILE] [-packages "A B"]
        fwprep jailbreak -root DIR [-password FILE] [-packages "A B"] | -remove | -status
        fwprep featureflag -root DIR -domain DOMAIN -feature FEATURE [-enabled true|false|default]`)
