@@ -184,7 +184,11 @@ without display states, as an iPad (an iPhone 14 Pro's product-id says it has bo
 display modes it then asks CoreBrightness for are not here: the backlight stayed off, and every
 touch was ignored). iOS 17's HID event queue differs
 as well: one header for all the events of an entry, and digitizer values as 16.16 fixed point
-in 104 bytes, which ikernel writes for a root of iOS 17 or older (`ios17_hid`). And its
+in 104 bytes, which ikernel writes for a root of iOS 17 or older (`ios17_hid`). The lock
+screen's Add New Wallpaper takes its layout from Proactive's duetexpertd
+(com.apple.proactive.FaceSuggestions.xpc), which fwprep prunes elsewhere: on GiOS it stays, on
+demand (`buildEnabledLabels`), and a sixth patch, kept too, lets it go on where it cannot ensure
+its MobileAsset data vault (mobileassetd is not run), which ended it at every start. And its
 compositor names no shared events in its swaps (it waits for each frame's GPU work itself), so
 with a GPU ikernel's thread of swaps shows those too, by the GPU's host, and SwapEnd returns
 once the swap before its own is shown: with no event to say a surface is off the glass, the
