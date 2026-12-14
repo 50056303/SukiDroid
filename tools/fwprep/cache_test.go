@@ -397,4 +397,22 @@ func TestApplyCodePatches(t *testing.T) {
 	if !maps.Equal(got, want) {
 		t.Errorf("restore words of patches made already %#x, want %#x", got, want)
 	}
+
+	// A patch a GPU keeps: made, and none of its words to restore.
+	keptWithGPU[0x20040] = true
+	defer delete(keptWithGPU, 0x20040)
+	reset("d921b2658ff4361995d0af258aaa1d67")
+	b = patchCacheFile(0x48)
+	if _, err := applyCodePatches(b); err != nil {
+		t.Fatal(err)
+	}
+	replaced.Lock()
+	got = replaced.words
+	replaced.Unlock()
+	if want := map[uint64]uint32{0x10040: 0x11111111}; !maps.Equal(got, want) {
+		t.Errorf("restore words with a kept patch %#x, want %#x", got, want)
+	}
+	if got := words(b, 0x2040, 0x2044); !slices.Equal(got, []uint32{0xBBBBBBBB, 0xCCCCCCCC}) {
+		t.Errorf("the kept patch was not made: %#08x", got)
+	}
 }

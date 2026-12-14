@@ -165,7 +165,11 @@ GiOS's root, firmware and logs are under `files/gios/`. It draws with the GPU's 
 phone does: its Metal bundle is the phone's linked once more with the two constants iOS 17's
 Metal lacks and marked as iOS 17's (`assets/gpu-ios17`), and its cache keeps the words of
 QuartzCore's two patches for ikernel to put back (a root prepared before gets them at its next
-`fwprep job`, from the words the patches expect).
+`fwprep job`, from the words the patches expect). Two things of iOS 17's window server differ:
+it asks the device whether it has raster order groups, which the iOS 17 bundle says it has not,
+and it makes an in-place copy with one as it starts (`inplace_copy_lph`), which metal2vulkan
+refuses without a fragment shader interlock; a third patch of its cache, which a GPU keeps
+(`keptWithGPU`), makes a pipeline that fails twice nil instead of aborting backboardd.
 
 ## Hardware rendering
 

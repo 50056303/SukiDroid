@@ -667,6 +667,9 @@ func jobCmd(args []string) error {
 	if err := refreshWatchCachePatches(*root); err != nil {
 		return err
 	}
+	if err := refreshGiosCachePatches(*root); err != nil {
+		return err
+	}
 	if err := refreshRestoreFiles(*root); err != nil {
 		return err
 	}

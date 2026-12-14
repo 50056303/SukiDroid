@@ -473,7 +473,20 @@ var ios26Beta1CodePatches = []codePatch{
 var gios17CodePatches = []codePatch{
 	{0x189897988, []uint32{0xD503237F}, []uint32{branch(0x189897988, 0x189A98DCC)}},
 	{0x18993F200, []uint32{0xD503237F, 0xA9BE4FF4}, []uint32{0xD2800000, 0xD65F03C0}},
+	// The window server's render pipelines, made a second time where the first failed, abort
+	// it where the second fails too ("Metal failed to build render pipeline",
+	// abort_with_payload). iOS 17's makes its in-place copy with a raster order group
+	// (inplace_copy_lph) as it starts, which metal2vulkan refuses without a fragment shader
+	// interlock (Adreno's has none): backboardd aborted at every start, and GiOS never showed
+	// its Home Screen with a GPU. The pipeline is nil instead, as one marked optional is where
+	// it is not made (the function's own way out, which its callers keep a pipeline of): that
+	// copy is not drawn. Kept where the GPU's host draws (keptWithGPU): it is for that.
+	{0x189948900, []uint32{0x910103E0}, []uint32{branch(0x189948900, 0x189948834)}},
 }
+
+// The patches a GPU keeps (by address): their words are not in restoreFile, which ikernel puts
+// back where the GPU's host draws.
+var keptWithGPU = map[uint64]bool{0x189948900: true}
 
 // The patches of the caches that have their own, by the UUID in the main file's header;
 // every other cache gets codePatches, which fail on a cache they were not made for.
@@ -660,7 +673,7 @@ func applyCodePatches(b []byte) (int, error) {
 				replaced.Lock()
 				for i, w := range p.expect {
 					a := p.addr + uint64(i)*4
-					if _, ok := replaced.words[a]; !ok && replaced.uuid != "" {
+					if _, ok := replaced.words[a]; !ok && replaced.uuid != "" && !keptWithGPU[p.addr] {
 						replaced.words[a] = w
 					}
 				}
@@ -673,7 +686,7 @@ func applyCodePatches(b []byte) (int, error) {
 	replaced.Lock()
 	for _, l := range todo {
 		for i, w := range l.p.words {
-			if replaced.uuid != "" {
+			if replaced.uuid != "" && !keptWithGPU[l.p.addr] {
 				replaced.words[l.p.addr+uint64(i)*4] = le.Uint32(b[l.off+uint64(i)*4:])
 			}
 			le.PutUint32(b[l.off+uint64(i)*4:], w)
@@ -887,6 +900,35 @@ func refreshRestoreFiles(root string) error {
 		}
 	}
 	return nil
+}
+
+// GiOS's root prepared by an older fwprep gets the code patches of its list added since, before
+// a boot (`fwprep job`), as a watch's does: once for each version of the list.
+const giosCachePatchVersion = "1\n" // 1: the window server's failed pipeline is nil
+
+func refreshGiosCachePatches(root string) error {
+	dir := filepath.Join(root, "private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld")
+	f, err := os.Open(filepath.Join(dir, "dyld_shared_cache_arm64e"))
+	if err != nil {
+		return nil // no cache yet: an install prepares it with this list
+	}
+	uuid := make([]byte, 16)
+	_, err = f.ReadAt(uuid, 0x58)
+	f.Close()
+	if err != nil || fmt.Sprintf("%x", uuid) != "d921b2658ff4361995d0af258aaa1d67" {
+		return nil
+	}
+	stamp := filepath.Join(root, "System/Library/Caches/idroid/gios-cache-patches.version")
+	if b, err := os.ReadFile(stamp); err == nil && string(b) == giosCachePatchVersion {
+		return nil
+	}
+	if err := patchCache(dir); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(stamp), 0o755); err != nil {
+		return err
+	}
+	return writeFileAtomic(stamp, []byte(giosCachePatchVersion))
 }
 
 func refreshWatchCachePatches(root string) error {
