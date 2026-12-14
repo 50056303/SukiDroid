@@ -197,6 +197,13 @@ func install(args []string) error {
 			return fmt.Errorf("GiOS's resources: %w", err)
 		}
 		fmt.Printf("GiOS: %d iPad resources linked for an iPhone\n", n)
+		// The iPhone's own (its keyboard's layouts), from the iPhone's IPSW; where the network
+		// fails now, the next boot's fwprep job tries again.
+		if n, err := giosPhoneResources(*root); err != nil {
+			fmt.Fprintf(os.Stderr, "GiOS: the iPhone's resources: %v\n", err)
+		} else {
+			fmt.Printf("GiOS: %d iPhone resources\n", n)
+		}
 	}
 
 	step("cache")

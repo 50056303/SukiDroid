@@ -673,6 +673,7 @@ func jobCmd(args []string) error {
 	if err := refreshRestoreFiles(*root); err != nil {
 		return err
 	}
+	refreshGiosPhoneResources(*root)
 	// A Data volume made before a value of managedGlobals was added gets it.
 	if _, err := ensureGlobals(*root); err != nil {
 		return err

@@ -161,6 +161,12 @@ has a second display pipe too, for a USB-C display: IOMobileFramebuffer waits fo
 framebuffer of every pipe it counts, and the registry publishes the external ones of no device
 (an iPhone 15's has one as well), since ikernel drives one panel.
 
+Some of an iPhone's files an iPad's firmware has not at all: UIKit builds its keyboard from
+`TextInputUI.framework/KBLayouts_iPhone.dat`, where the iPad has `KBLayouts_iPad.dat` alone,
+and no keyboard opened. fwprep reads such files (`giosPhoneFiles`) out of the System volume of
+the iPhone 14 Pro Max's IPSW of the same build on Apple's server, by ranges (a few MB), at
+install and, for a root without them, at the next `fwprep job` (`phoneres.go`).
+
 GiOS's root, firmware and logs are under `files/gios/`. It draws with the GPU's host as the
 phone does: its Metal bundle is the phone's linked once more with the two constants iOS 17's
 Metal lacks and marked as iOS 17's (`assets/gpu-ios17`), and its cache keeps the words of
