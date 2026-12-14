@@ -39,7 +39,8 @@ enum Device {
     /**
      * GiOS: iPadOS 17.6.1 (21G101) of an iPad (10th generation, Wi-Fi), as an iPhone. Its OS
      * cryptex is deflated in the IPSW (inflated as it is downloaded); its System volume is a
-     * UDIF image. It draws on the CPU: its GPU is an A14's, which the GPU's host does not answer.
+     * UDIF image. It draws with the GPU's host as the phone does, through a Metal bundle linked
+     * for iOS 17 (Gpu.java).
      */
     GIOS("iPad13,18", "GiOS", "Generic iOS", "17.6.1", "21G101", "gios",
             "https://updates.cdn-apple.com/2024SummerFCS/fullrestores/062-69695/5D5F482B-22EA-46D7-84FA-3617C04819E0/"

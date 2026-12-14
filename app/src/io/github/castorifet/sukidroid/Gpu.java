@@ -35,6 +35,8 @@ final class Gpu {
     /** The Metal bundle: the phone's, and the same marked as watchOS's for the watch. */
     private static final String BUNDLE = "assets/gpu/reims-graphics.bundle/";
     private static final String WATCH_BUNDLE = "assets/gpu-watch/reims-graphics.bundle/";
+    /** GiOS's (iPadOS 17.6.1): the same, with what iOS 17's Metal lacks (scripts/build-gpu.sh). */
+    private static final String IOS17_BUNDLE = "assets/gpu-ios17/reims-graphics.bundle/";
     /** The GPU's host, as the package carries it. */
     static final String HOST = "libgpuhost.so";
     static final String[] PROGRAMS = {HOST, "libreims_vgpu_compile.so", "libidroidrelay.so"};
@@ -66,14 +68,12 @@ final class Gpu {
     static List<String> start(Context c, File home) {
         String libs = c.getApplicationInfo().nativeLibraryDir;
         File host = new File(libs, HOST);
-        // GiOS's GPU is an A14's, which the GPU's host does not answer for: it draws on the CPU
-        // (tools/fwprep/cache.go's patches for its cache are never undone).
-        if (!host.exists() || new File(home, "no-gpu").exists() || Device.current(c) == Device.GIOS)
-            return Collections.emptyList();
+        if (!host.exists() || new File(home, "no-gpu").exists()) return Collections.emptyList();
         File dir = new File(home, "gpu"), log = new File(home, "gpu-host.log");
         new File(dir, "tmp").mkdirs();
         try {
-            if (!installBundle(c, Device.current(c) == Device.WATCH ? WATCH_BUNDLE : BUNDLE,
+            Device device = Device.current(c);
+            if (!installBundle(c, device == Device.WATCH ? WATCH_BUNDLE : device == Device.GIOS ? IOS17_BUNDLE : BUNDLE,
                     new File(home, "root/System/Library/Extensions/reims-graphics.bundle"))) {
                 return Collections.emptyList();  // a package without this device's bundle
             }

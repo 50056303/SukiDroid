@@ -90,6 +90,7 @@ jobs:
           path: |
             build/gpu/bundle/reims-graphics.bundle
             build/gpu/bundle-watch/reims-graphics.bundle
+            build/gpu/bundle-ios17/reims-graphics.bundle
           key: bundle-${{ hashFiles('gpu/sources.lock', 'gpu/patches/**', 'gpu/bundle/**', 'gpu/env.sh', 'scripts/build-gpu.sh', '.github/workflows/apk.yml') }}
 
       - name: GPU sources

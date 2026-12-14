@@ -122,6 +122,23 @@ build_bundle() {
     : > "$W/wire-version-$WIRE"
     codesign --force --sign - "$W"
     echo "built $W"
+    # GiOS's (iPadOS 17.6.1): the same objects linked once more, with the two constants of
+    # Metal that iOS 17's does not export (compat/ios17), and marked as iOS 17's.
+    local G=$GPU_OUT/bundle-ios17/reims-graphics.bundle
+    rm -rf "$G"; mkdir -p "$G"
+    xcrun clang -arch arm64e -isysroot "$SDK" -miphoneos-version-min="$MIN" -fobjc-arc -Os -Wall -Werror \
+        -c "$COMPAT/ios17/RgfxIOS17Compat.m" -o "$OBJ/ios17-compat.obj"
+    xcrun clang++ -arch arm64e -isysroot "$SDK" -miphoneos-version-min="$MIN" -fobjc-arc \
+        -Wl,-objc_stubs_small -bundle -undefined dynamic_lookup \
+        -framework Metal -framework Foundation -framework IOKit -framework IOSurface \
+        -F "$COMPAT" -framework IOGPU "$OBJ"/*.o "$OBJ/ios17-compat.obj" -o "$G/reims-graphics.26"
+    xcrun vtool -set-build-version ios 17.0 "$(xcrun --sdk iphoneos --show-sdk-version)" -replace \
+        -output "$G/reims-graphics" "$G/reims-graphics.26"
+    rm "$G/reims-graphics.26"
+    sed -e 's/MacOSX/iPhoneOS/' "$SRC/Info.plist" > "$G/Info.plist"
+    : > "$G/wire-version-$WIRE"
+    codesign --force --sign - "$G"
+    echo "built $G"
 }
 
 build_host() {

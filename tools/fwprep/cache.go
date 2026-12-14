@@ -467,9 +467,9 @@ var ios26Beta1CodePatches = []codePatch{
 
 // GiOS's: iPadOS 17.6.1 (21G101, iPad13,18), the same two at its cache's addresses
 // (CA::WindowServer::AccelServer::renderer(), Server::sw_renderer() and
-// CAMetalContextCreate() from its symbols, each starting with PACIBSP). Its GPU is an A14's,
-// which the GPU's host does not answer for: it always draws on the CPU, and nothing of what
-// the patches replace is kept (noRestore).
+// CAMetalContextCreate() from its symbols, each starting with PACIBSP). The words they replace
+// are kept as for the others; a root prepared when they were not (an fwprep that drew GiOS on
+// the CPU alone) gets them before its next boot (refreshRestoreFiles).
 var gios17CodePatches = []codePatch{
 	{0x189897988, []uint32{0xD503237F}, []uint32{branch(0x189897988, 0x189A98DCC)}},
 	{0x18993F200, []uint32{0xD503237F, 0xA9BE4FF4}, []uint32{0xD2800000, 0xD65F03C0}},
@@ -482,10 +482,6 @@ var patchesByCache = map[string][]codePatch{
 	"ddcb1d736c93331389cf4572a4bbbaa1": ios26Beta1CodePatches,
 	"d921b2658ff4361995d0af258aaa1d67": gios17CodePatches,
 }
-
-// Caches whose patches are never undone (no restoreFile is kept): their systems draw on the
-// CPU wherever they run.
-var noRestore = map[string]bool{"d921b2658ff4361995d0af258aaa1d67": true}
 
 // selectCodePatches chooses the patches for the cache in dir, for the calls that follow.
 func selectCodePatches(dir string) {
@@ -504,9 +500,6 @@ func selectCodePatches(dir string) {
 	}
 	if p, ok := patchesByCache[fmt.Sprintf("%x", uuid)]; ok {
 		activePatches = p
-		if noRestore[fmt.Sprintf("%x", uuid)] {
-			return
-		}
 		replaced.Lock()
 		replaced.uuid = fmt.Sprintf("%x", uuid)
 		replaced.words = map[uint64]uint32{}
@@ -518,8 +511,9 @@ func selectCodePatches(dir string) {
 // were in this copy of the firmware, kept on the device beside the cache so that ikernel can
 // put them back for a system with a GPU. They are never in this repository: the file is made
 // from the user's firmware when it is prepared. A cache patched by an fwprep that kept no
-// such file has none (a patch already made tells nothing of what was there), and is not
-// restored: its system draws on the CPU as before, until its firmware is installed again.
+// such file has none, unless its patches expect as many words as they replace (then those are
+// what was there: refreshRestoreFiles); otherwise it is not restored, and its system draws on
+// the CPU as before, until its firmware is installed again.
 //
 //	uuid 5d2c3c24243038ad87c8de1e45cab89c     the cache's, from its header
 //	183aca964 xxxxxxxx                        address and word, hexadecimal, one a line
@@ -659,6 +653,18 @@ func applyCodePatches(b []byte) (int, error) {
 					}
 				}
 				todo = append(todo, located{p, off})
+			} else if len(p.expect) == len(p.words) {
+				// Made already: where the words it expects are as many as it replaces, they
+				// are what it replaced (it was made over them alone), and restoreFile can
+				// have them though an fwprep that kept no such file made it.
+				replaced.Lock()
+				for i, w := range p.expect {
+					a := p.addr + uint64(i)*4
+					if _, ok := replaced.words[a]; !ok && replaced.uuid != "" {
+						replaced.words[a] = w
+					}
+				}
+				replaced.Unlock()
 			}
 			done++
 			break
@@ -852,6 +858,36 @@ func patchCache(dir string) error {
 // touched. The phone's roots are left as they are: their list has no patch that a root made
 // by an older fwprep lacks and needs.
 const watchCachePatchVersion = "2\n" // 1: the empty face gallery; 2: appsRestoreFile
+
+// refreshRestoreFiles gives a prepared cache with a list of its own the restoreFile an older
+// fwprep did not keep (GiOS's, drawn on the CPU alone before), before a boot (`fwprep job`):
+// its patches are run again, which change nothing made, and keep the words of those made.
+func refreshRestoreFiles(root string) error {
+	for _, rel := range []string{"System/Library/Caches/com.apple.dyld",
+		"private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld"} {
+		dir := filepath.Join(root, rel)
+		f, err := os.Open(filepath.Join(dir, "dyld_shared_cache_arm64e"))
+		if err != nil {
+			continue
+		}
+		uuid := make([]byte, 16)
+		_, err = f.ReadAt(uuid, 0x58)
+		f.Close()
+		if err != nil {
+			continue
+		}
+		if _, ok := patchesByCache[fmt.Sprintf("%x", uuid)]; !ok {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(dir, restoreFile)); err == nil {
+			continue
+		}
+		if err := patchCache(dir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 func refreshWatchCachePatches(root string) error {
 	if !isWatch(root) {

@@ -161,8 +161,11 @@ has a second display pipe too, for a USB-C display: IOMobileFramebuffer waits fo
 framebuffer of every pipe it counts, and the registry publishes the external ones of no device
 (an iPhone 15's has one as well), since ikernel drives one panel.
 
-GiOS's root, firmware and logs are under `files/gios/`. It draws on the CPU: its GPU is an
-A14's, which the GPU's host does not answer for.
+GiOS's root, firmware and logs are under `files/gios/`. It draws with the GPU's host as the
+phone does: its Metal bundle is the phone's linked once more with the two constants iOS 17's
+Metal lacks and marked as iOS 17's (`assets/gpu-ios17`), and its cache keeps the words of
+QuartzCore's two patches for ikernel to put back (a root prepared before gets them at its next
+`fwprep job`, from the words the patches expect).
 
 ## Hardware rendering
 
